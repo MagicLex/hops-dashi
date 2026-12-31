@@ -1,0 +1,304 @@
+From a7ffa6e437efa4878567f0a9481dfa4e2cf8a53c Mon Sep 17 00:00:00 2001
+From: hops-dashi contributors <contributors@example.com>
+Date: Thu, 31 Dec 2026 10:34:20 +0000
+Subject: [PATCH] Add an optional link from a session to a CRM
+
+SESSION_LINK_URL holds a link template such as
+https://crm.example.com/visitor?id={distinctId}&session={sessionId}.
+When it is set, the session profile shows a button that opens the visitor
+there. Without it nothing changes.
+
+Co-Authored-By: hopsable[bot] <356517984+hopsable[bot]@users.noreply.github.com>
+---
+ public/intl/messages/en-US.json               |  1 +
+ .../sessions/SessionProfile.test.tsx          | 67 +++++++++++++++++++
+ .../[websiteId]/sessions/SessionProfile.tsx   | 19 +++++-
+ src/components/messages.ts                    |  1 +
+ src/lib/config.ts                             |  2 +
+ src/lib/session-link.test.ts                  | 54 +++++++++++++++
+ src/lib/session-link.ts                       | 37 ++++++++++
+ 7 files changed, 179 insertions(+), 2 deletions(-)
+ create mode 100644 src/lib/session-link.test.ts
+ create mode 100644 src/lib/session-link.ts
+
+diff --git a/public/intl/messages/en-US.json b/public/intl/messages/en-US.json
+index 03df632..864445f 100644
+--- a/public/intl/messages/en-US.json
++++ b/public/intl/messages/en-US.json
+@@ -283,6 +283,7 @@
+     "ok": "OK",
+     "online": "Online",
+     "open": "Mixed",
++    "open-in-crm": "Open in CRM",
+     "organic-search": "Organic search",
+     "order": "Order",
+     "organic-shopping": "Organic shopping",
+diff --git a/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.test.tsx b/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.test.tsx
+index 5f59157..b935063 100644
+--- a/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.test.tsx
++++ b/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.test.tsx
+@@ -30,6 +30,7 @@ vi.mock('@/components/hooks', async () => {
+         replays: 'Replays',
+         copy: 'Copy',
+         close: 'Close',
++        openInCrm: 'Open in CRM',
+       },
+     }),
+     useMobile: () => ({ isMobile: false }),
+@@ -145,3 +146,69 @@ test('shows the session id as the header title, the summary subtitle, and shows
+   expect(screen.getByText('5')).toBeInTheDocument();
+   expect(screen.getByText('2')).toBeInTheDocument();
+ });
++
++const sessionLinkUrl = 'https://crm.example.com/visitor?id={distinctId}&session={sessionId}';
++
++test('links to the visitor in a new tab when a link template is set', () => {
++  mockUseConfig.mockReturnValue({ sessionLinkUrl });
++  mockUseWebsiteSessionQuery.mockReturnValue(
++    createSessionQueryResult(false, { distinctId: 'jane doe&1' }),
++  );
++  mockUseSessionDataQuery.mockReturnValue({ data: [] });
++
++  render(<SessionProfile websiteId="website-1" sessionId="session-1" />, {
++    route: '/websites/website-1/sessions/session-1',
++  });
++
++  const link = screen.getByText('Open in CRM').closest('a');
++
++  expect(link).toHaveAttribute(
++    'href',
++    'https://crm.example.com/visitor?id=jane%20doe%261&session=session-1',
++  );
++  expect(link).toHaveAttribute('target', '_blank');
++  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
++});
++
++test.each([
++  ['no link template is set', undefined, 'distinct-1'],
++  ['the link template is empty', '', 'distinct-1'],
++  ['the visitor has no distinct id', sessionLinkUrl, undefined],
++])('hides the visitor link when %s', (_, template, distinctId) => {
++  mockUseConfig.mockReturnValue({ sessionLinkUrl: template });
++  mockUseWebsiteSessionQuery.mockReturnValue(createSessionQueryResult(false, { distinctId }));
++  mockUseSessionDataQuery.mockReturnValue({ data: [] });
++
++  render(<SessionProfile websiteId="website-1" sessionId="session-1" />, {
++    route: '/websites/website-1/sessions/session-1',
++  });
++
++  expect(screen.getByText('session-1')).toBeInTheDocument();
++  expect(screen.queryByText('Open in CRM')).not.toBeInTheDocument();
++});
++
++test('hides the visitor link on share routes', () => {
++  mockUseConfig.mockReturnValue({ sessionLinkUrl });
++  mockUseWebsiteSessionQuery.mockReturnValue(createSessionQueryResult(false));
++  mockUseSessionDataQuery.mockReturnValue({ data: [] });
++
++  render(
++    <ShareContext.Provider
++      value={{
++        slug: 'slug',
++        shareId: 'share-1',
++        shareType: ENTITY_TYPE.website,
++        token: 'token',
++        parameters: { sessions: true },
++      }}
++    >
++      <SessionProfile websiteId="website-1" sessionId="session-1" />
++    </ShareContext.Provider>,
++    {
++      route: '/share/slug/sessions?session=session-1',
++    },
++  );
++
++  expect(screen.getByText('session-1')).toBeInTheDocument();
++  expect(screen.queryByText('Open in CRM')).not.toBeInTheDocument();
++});
+diff --git a/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.tsx b/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.tsx
+index b2186d1..7bea187 100644
+--- a/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.tsx
++++ b/src/app/(main)/websites/[websiteId]/sessions/SessionProfile.tsx
+@@ -1,5 +1,5 @@
+ 'use client';
+-import { Badge, Tabs, TabsList, TabsPanel, TabsTab } from '@umami/react-zen';
++import { Badge, Button, Tabs, TabsList, TabsPanel, TabsTab } from '@umami/react-zen';
+ import { CopyButton } from '@/components/common/CopyButton';
+ import { LoadingPanel } from '@/components/common/LoadingPanel';
+ import { OverlayScrollArea } from '@/components/common/OverlayScrollArea';
+@@ -12,7 +12,8 @@ import {
+   useShare,
+   useWebsiteSessionQuery,
+ } from '@/components/hooks';
+-import { List, Tag, Video } from '@/components/icons';
++import { ExternalLink, List, Tag, Video } from '@/components/icons';
++import { getSessionLinkUrl } from '@/lib/session-link';
+ import { SessionActivity } from './SessionActivity';
+ import { SessionAvatar } from './SessionAvatar';
+ import { SessionData } from './SessionData';
+@@ -42,6 +43,9 @@ export function SessionProfile({
+   const { isMobile } = useMobile();
+   const share = useShare();
+   const showDeleteButton = Boolean(!share && config?.sessionDeletionEnabled && data?.canDelete);
++  const sessionLinkUrl = share
++    ? undefined
++    : getSessionLinkUrl(config?.sessionLinkUrl, { distinctId: data?.distinctId, sessionId });
+ 
+   const locationSummary = [data?.city, data?.country ? formatValue(data.country, 'country') : '']
+     .filter(Boolean)
+@@ -86,6 +90,17 @@ export function SessionProfile({
+                     </div>
+                   )}
+                 </div>
++
++                {sessionLinkUrl && (
++                  <Button
++                    variant="outline"
++                    size="sm"
++                    render={<a href={sessionLinkUrl} target="_blank" rel="noopener noreferrer" />}
++                  >
++                    <ExternalLink />
++                    {t(labels.openInCrm)}
++                  </Button>
++                )}
+               </div>
+ 
+               <SessionInfo data={data} layout="sidebar" />
+diff --git a/src/components/messages.ts b/src/components/messages.ts
+index bf751d1..133da7d 100644
+--- a/src/components/messages.ts
++++ b/src/components/messages.ts
+@@ -93,6 +93,7 @@ export const labels: Record<string, string> = {
+   profiles: 'label.profiles',
+   dashboard: 'label.dashboard',
+   open: 'label.open',
++  openInCrm: 'label.open-in-crm',
+   more: 'label.more',
+   realtime: 'label.realtime',
+   queries: 'label.queries',
+diff --git a/src/lib/config.ts b/src/lib/config.ts
+index a066518..5efae8c 100644
+--- a/src/lib/config.ts
++++ b/src/lib/config.ts
+@@ -7,6 +7,7 @@ export type Config = {
+   pixelsUrl?: string;
+   privateMode: boolean;
+   sessionDeletionEnabled: boolean;
++  sessionLinkUrl?: string;
+   settingsEnabled: boolean;
+   settingsOverride: boolean;
+   telemetryDisabled: boolean;
+@@ -29,6 +30,7 @@ export function getConfig(): Config {
+     pixelsUrl: process.env.PIXELS_URL,
+     privateMode: !!process.env.PRIVATE_MODE,
+     sessionDeletionEnabled: isRelationalOnly(),
++    sessionLinkUrl: process.env.SESSION_LINK_URL,
+     settingsEnabled: !cloudMode || settingsOverride,
+     settingsOverride,
+     telemetryDisabled: !!process.env.DISABLE_TELEMETRY,
+diff --git a/src/lib/session-link.test.ts b/src/lib/session-link.test.ts
+new file mode 100644
+index 0000000..2811f0a
+--- /dev/null
++++ b/src/lib/session-link.test.ts
+@@ -0,0 +1,54 @@
++import { expect, test } from 'vitest';
++import { getSessionLinkUrl } from './session-link';
++
++const values = { distinctId: 'user-1', sessionId: 'session-1' };
++
++test('fills every placeholder of the template', () => {
++  expect(
++    getSessionLinkUrl(
++      'https://crm.example.com/visitor?id={distinctId}&session={sessionId}',
++      values,
++    ),
++  ).toBe('https://crm.example.com/visitor?id=user-1&session=session-1');
++  expect(getSessionLinkUrl(' http://crm.example.com:8080/people/{distinctId} ', values)).toBe(
++    'http://crm.example.com:8080/people/user-1',
++  );
++});
++
++test('encodes values', () => {
++  expect(
++    getSessionLinkUrl('https://crm.example.com/visitor?id={distinctId}', {
++      distinctId: 'a b&admin=1#/../$&<é>',
++    }),
++  ).toBe('https://crm.example.com/visitor?id=a%20b%26admin%3D1%23%2F..%2F%24%26%3C%C3%A9%3E');
++});
++
++test.each([undefined, '', '   '])('returns nothing without a template: %j', template => {
++  expect(getSessionLinkUrl(template, values)).toBeUndefined();
++});
++
++test.each([undefined, null, '', '  '])('returns nothing when a needed value is %j', distinctId => {
++  expect(
++    getSessionLinkUrl('https://crm.example.com/{distinctId}', { ...values, distinctId }),
++  ).toBeUndefined();
++  expect(getSessionLinkUrl('https://crm.example.com/{sessionId}', { ...values, distinctId })).toBe(
++    'https://crm.example.com/session-1',
++  );
++});
++
++test.each(['{email}', '{toString}'])('returns nothing for the unknown placeholder %s', name => {
++  expect(getSessionLinkUrl(`https://crm.example.com/${name}`, values)).toBeUndefined();
++});
++
++test.each([
++  'javascript:alert("{distinctId}")',
++  'data:text/html,{distinctId}',
++  'ftp://crm.example.com/{distinctId}',
++  '//crm.example.com/{distinctId}',
++  '/visitor?id={distinctId}',
++  'https://{distinctId}/visitor',
++  'https://crm.example.com{distinctId}',
++  'https://crm.example.com:port/{distinctId}',
++])('rejects a template that is not a fixed http or https address: %s', template => {
++  expect(getSessionLinkUrl(template, values)).toBeUndefined();
++});
+diff --git a/src/lib/session-link.ts b/src/lib/session-link.ts
+new file mode 100644
+index 0000000..4bdb08f
+--- /dev/null
++++ b/src/lib/session-link.ts
+@@ -0,0 +1,37 @@
++const PLACEHOLDER = /\{(\w+)\}/g;
++
++// The host has to be written out in the template: distinct IDs come from the tracked site,
++// so they may fill a path or a query but never decide where the link goes.
++const HTTP_ORIGIN = /^https?:\/\/[^\s/?#\\{}]+(?=[/?#]|$)/i;
++
++export interface SessionLinkValues {
++  distinctId?: string | null;
++  sessionId?: string | null;
++}
++
++/**
++ * Fills a link template such as `https://crm.example.com/visitor?id={distinctId}`.
++ * Returns undefined when there is no usable template or a value it needs is missing.
++ */
++export function getSessionLinkUrl(template: string | undefined, values: SessionLinkValues) {
++  const trimmed = template?.trim();
++
++  if (!trimmed || !HTTP_ORIGIN.test(trimmed)) {
++    return undefined;
++  }
++
++  let isComplete = true;
++
++  const url = trimmed.replace(PLACEHOLDER, (_, name: string) => {
++    const value = Object.hasOwn(values, name) ? values[name]?.trim() : undefined;
++
++    if (!value) {
++      isComplete = false;
++      return '';
++    }
++
++    return encodeURIComponent(value);
++  });
++
++  return isComplete && URL.canParse(url) ? url : undefined;
++}
+-- 
+2.39.5
+
