@@ -1,0 +1,39 @@
+{
+  "{points} point": "{points} point",
+  "{points} points": "{points} points",
+  "Chance of a won deal": "Chance of a won deal",
+  "Chance of coming back": "Chance of coming back",
+  "hops-dashi shows how often this score was right.": "hops-dashi shows how often this score was right.",
+  "Last seen {time}": "Last seen {time}",
+  "Live": "Live",
+  "Loading…": "Loading…",
+  "No score for this person yet": "No score for this person yet",
+  "On trial": "On trial",
+  "Open in hops-dashi": "Open in hops-dashi",
+  "Reasons": "Reasons",
+  "Score": "Score",
+  "The score could not be loaded.": "The score could not be loaded.",
+  "This score is on trial. hops-dashi shows how often it was right so far.": "This score is on trial. hops-dashi shows how often it was right so far.",
+  "Too few cases for a score yet": "Too few cases for a score yet",
+  "Try again": "Try again",
+  "under 1 point": "under 1 point",
+  "fieldMetadata.description": {
+    "How likely this person is to do what hops-dashi predicts.": "How likely this person is to do what hops-dashi predicts.",
+    "Last visit to a site that Umami measures.": "Last visit to a site that Umami measures.",
+    "Opens this person in hops-dashi.": "Opens this person in hops-dashi.",
+    "What is predicted, when, and all reasons. The panel reads it.": "What is predicted, when, and all reasons. The panel reads it.",
+    "What moved the score most.": "What moved the score most.",
+    "Whether the score has proved itself, is on trial, or rests on too few cases.": "Whether the score has proved itself, is on trial, or rests on too few cases."
+  },
+  "fieldMetadata.label": {
+    "hops-dashi": "hops-dashi",
+    "Last seen on site": "Last seen on site",
+    "Score": "Score",
+    "Score details": "Score details",
+    "Score reason": "Score reason",
+    "Score state": "Score state"
+  },
+  "pageLayoutWidget.title": {
+    "hops-dashi": "hops-dashi"
+  }
+}
