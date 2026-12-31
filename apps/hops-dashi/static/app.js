@@ -349,7 +349,8 @@ const inUtc = (value, options) => new Intl.DateTimeFormat(undefined, { timeZone:
 const shortDay = (value) => inUtc(value, { day: "numeric", month: "short" });
 const longTime = (value) => `${inUtc(value, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} UTC`;
 const plural = (n, one, many = `${one}s`) => `${format(n)} ${n === 1 ? one : many}`;
-const nameOf = (person) => person.name || "No name";
+// Twenty holds contacts without a name: the start of their ID tells them apart.
+const nameOf = (person) => person.name || `No name (${String(person.person_id).slice(0, 4)})`;
 const plainWords = (text) => { const t = String(text ?? "").replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1); };
 // Whole units, the same in every column.
 const money = (amount, currency) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 0, ...(currency && { style: "currency", currency }) }).format(amount);
@@ -384,6 +385,9 @@ const recipeOf = (name) => RECIPES[name] ?? { question: plainWords(name), right:
 const stateWords = (state) => ({ live: "Live", trial: "On trial", too_few: "Too few cases" })[state] ?? plainWords(state);
 const percent = (share) => new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 }).format(share);
 const hitWords = (run) => `Of the ${format(run.top_rows)} ${recipeOf(run.recipe).rows} it put on top in its test, ${format(run.top_hits)} ${recipeOf(run.recipe).right}. The plain rule found ${format(run.baseline_hits)}: ${run.baseline_name}.`;
+// Stands with every list that shows a chance: what it is a chance of, and how often it was right.
+const chanceNote = (run) => (run ? `Chance: ${recipeOf(run.recipe).question} ${stateWords(run.state)}. ${hitWords(run)}${run.state === "trial" ? " It orders no list." : ""}` : "");
+const chanceOf = (person) => (typeof person.score === "number" ? percent(person.score) : "");
 function reasonsOf(text) {
   try { const reasons = JSON.parse(text ?? "[]"); return Array.isArray(reasons) ? reasons.slice(0, 3) : []; } catch { return []; }
 }
@@ -525,14 +529,30 @@ function drawTodayCalendar(rows) {
   const few = todayPhone.matches ? 8 : 16;
   const lines = el("ul", "today-lines");
   lines.append(...rows.slice(0, todayAll ? rows.length : few).map((person) => todayLine(person, place)));
-  todayAt("cal").replaceChildren(...(rows.length ? [days, lines] : [el("p", "empty", todayAt("show").value === "todo" ? "Nobody to reach today" : "Nobody here")]));
+  todayAt("cal").replaceChildren(...(rows.length ? [days, lines] : todayAt("show").value === "todo" ? [document.getElementById("empty-today").content.cloneNode(true)] : [el("p", "empty", "Nobody here")]));
   const more = todayAt("more");
   more.hidden = rows.length <= few;
   more.textContent = todayAll ? `Draw the newest ${few} only` : `Draw all ${rows.length} lines`;
 }
 
+// Open deals lead the day while their score is live.
+function drawTodayDeals() {
+  const { deals, run } = today;
+  todayAt("deals").hidden = !deals.length;
+  if (!deals.length) return;
+  todayAt("deals-title").textContent = `${plural(deals[0].total, "open deal")}, ${deals[0].total > deals.length ? `the ${deals.length} with the highest chance times amount` : "highest chance times amount first"}`;
+  todayAt("deals-note").textContent = chanceNote(run);
+  const body = todayAt("deals-rows");
+  rowsTable(body, deals, [
+    (d) => { const a = el("a", "", d.deal || "No name"); a.href = `#today/${encodeURIComponent(d.person_id)}`; return a; },
+    (d) => money(d.worth, d.currency), (d) => percent(d.score), (d) => money(d.amount, d.currency), nameOf, "company_name", (d) => plainWords(d.stage).toLowerCase(),
+  ]);
+  for (const row of body.rows) for (const at of [1, 2, 3]) row.cells[at].classList.add("num");
+}
+
 function drawToday() {
   if (!today) return;
+  drawTodayDeals();
   const show = todayAt("show");
   for (const option of show.options) option.textContent = `${TODAY_SHOWS[option.value][0]} (${today.rows.filter(TODAY_SHOWS[option.value][1]).length})`;
   const count = (span) => today.counts.find((it) => it.span === span) ?? { seen: 0, quiet: 0 };
@@ -552,13 +572,14 @@ function drawToday() {
   const body = todayAt("rows");
   rowsTable(body, rows, [
     (p) => { const a = el("a", "", nameOf(p)); a.href = `#today/${encodeURIComponent(p.person_id)}`; return a; },
-    "company_name", "quiet_days", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), "job_title", (p) => plainWords(p.last_event), "day_one_steps", "visits",
-    "came_from", (p) => shortDay(p.created_at), ["company_employees", "number"], (p) => countryName(p.country),
+    "company_name", "quiet_days", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), chanceOf, "job_title", (p) => plainWords(p.last_event), "day_one_steps", "visits",
+    (p) => sourceName(p.came_from), (p) => shortDay(p.created_at), ["company_employees", "number"], (p) => countryName(p.country),
     (p) => ({ done: "Done", later: `Back ${shortDay(marks.get(p.person_id)?.back_on ?? today.now)}`, todo: "To reach" })[todayState(p)],
   ], { empty: "Nobody here" });
+  todayAt("chance").textContent = rows.some(chanceOf) ? chanceNote(today.run) : "";
   rows.forEach((person, i) => {
     const row = body.rows[i];
-    row.cells[3].classList.add("num");
+    for (const at of [3, 4]) row.cells[at].classList.add("num");
     row.classList.add("clickable");
     row.setAttribute("aria-selected", String(person.person_id === todayOpen));
     row.onclick = (event) => { if (!event.target.closest("a")) go("today", person.person_id); };
@@ -662,22 +683,23 @@ function loadPeople() {
   asked.set("page", peoplePage);
   const page = peoplePage;
   return load(peopleAt("rows"), async () => {
-    const { rows, page_size: size } = await getJSON(`api/people?${asked}`);
+    const { rows, run, page_size: size } = await getJSON(`api/people?${asked}`);
     const total = rows[0]?.total ?? 0;
     peopleRows = rows;
     const body = peopleAt("rows");
     rowsTable(body, rows, [
       (p) => { const a = el("a", "", nameOf(p)); a.href = `#people/${encodeURIComponent(p.person_id)}`; return a; },
-      "company_name", (p) => (p.last_seen ? inUtc(p.last_seen, { day: "numeric", month: "short", year: "numeric" }) : "Never"), "visits_now", "visits_before", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), "won_deals", "job_title",
-      (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => p.came_from ?? "", (p) => inUtc(p.created_at, { day: "numeric", month: "short", year: "numeric" }), ["company_employees", "number"], (p) => countryName(p.country),
+      "company_name", (p) => (p.last_seen ? inUtc(p.last_seen, { day: "numeric", month: "short", year: "numeric" }) : "Never"), "visits_now", "visits_before", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), chanceOf, "won_deals", "job_title",
+      (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => (p.came_from ? sourceName(p.came_from) : ""), (p) => inUtc(p.created_at, { day: "numeric", month: "short", year: "numeric" }), ["company_employees", "number"], (p) => countryName(p.country),
     ], { empty: "Nobody matches these filters" });
     rows.forEach((person, i) => {
       const row = body.rows[i];
-      row.cells[5].classList.add("num");
+      for (const at of [5, 6]) row.cells[at].classList.add("num");
       row.classList.add("clickable");
       row.onclick = (event) => { if (!event.target.closest("a")) go("people", person.person_id); };
     });
     markPeople();
+    peopleAt("chance").textContent = rows.some(chanceOf) ? chanceNote(run) : "";
     peopleAt("count").textContent = rows.length ? `${format(page * size + 1)} to ${format(page * size + rows.length)} of ${format(total)}` : "0 people";
     peopleAt("back").disabled = page === 0;
     peopleAt("next").disabled = (page + 1) * size >= total;
@@ -918,7 +940,7 @@ function drawScore() {
   const body = scoreAt("rows");
   rowsTable(body, people, [
     (p) => { const a = el("a", "", nameOf(p)); a.href = `#score/${encodeURIComponent(p.person_id)}`; return a; },
-    "company_name", (p) => percent(p.score), (p) => reasonsOf(p.reasons)[0]?.text ?? "", (p) => reasonsOf(p.reasons)[1]?.text ?? "", "job_title", (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => shortDay(p.created_at),
+    "company_name", (p) => percent(p.score), (p) => reasonsOf(p.reasons)[0]?.text ?? "Nothing stands out", (p) => reasonsOf(p.reasons)[1]?.text ?? "", "job_title", (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => shortDay(p.created_at),
   ]);
   people.forEach((person, i) => {
     const row = body.rows[i];

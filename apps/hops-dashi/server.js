@@ -668,8 +668,35 @@ function sourcePeople(p) {
 // Every scoring run, and the people that the newest one scored. No run yet reads as none.
 const RUN = `r.run_id, r.recipe, r.model_name, r.model_version, ${iso("r.scored_at")} AS scored_at, r.state, r.train_rows, r.train_positive, r.test_rows, r.test_positive, r.auc, r.auc_low, r.auc_high, r.top_rows, r.top_hits, r.baseline_name, r.baseline_hits, r.note`;
 
+// Newest first. The recipes of one run share its time: the one with a score stands before the one with too few cases.
+const scoreRuns = () => query(`SELECT ${RUN} FROM ${T.score_runs} r ORDER BY r.scored_at DESC, CASE r.state WHEN 'live' THEN 0 WHEN 'trial' THEN 1 ELSE 2 END, r.run_id LIMIT 100`, [], { missingOk: true });
+
+async function scoredRun() {
+  const [run] = await scoreRuns();
+  return run && run.state !== "too_few" ? run : null;
+}
+
+// The same rows with the score of each person who has one, null for the others.
+async function withScores(rows, run) {
+  if (!run || !rows.length) return rows;
+  const found = await query(`SELECT person_id, score FROM ${T.scores} WHERE recipe = ? AND person_id IN (${rows.map(() => "?").join(", ")})`, [run.recipe, ...rows.map((row) => row.person_id)], { missingOk: true });
+  const scores = new Map(found.map((it) => [it.person_id, it.score]));
+  return rows.map((row) => ({ ...row, score: scores.get(row.person_id) ?? null }));
+}
+
+// The first rule of the daily list (docs/contract.md): open deals by score times amount, only while deal_won is live.
+function likelyDeals(run) {
+  if (run?.recipe !== "deal_won" || run.state !== "live") return [];
+  return query(`
+    SELECT d.deal_id, d.name AS deal, d.stage, d.amount, d.currency, p.person_id, p.name, p.company_name, s.score, s.score * d.amount AS worth, count(*) OVER () AS total
+    FROM (SELECT *, row_number() OVER (PARTITION BY person_id ORDER BY created_at DESC, deal_id DESC) AS nth FROM ${T.deals} WHERE won IS NULL) d
+      JOIN ${T.people} p ON p.person_id = d.person_id JOIN ${T.scores} s ON s.person_id = d.person_id AND s.recipe = 'deal_won'
+    WHERE d.nth = 1 AND d.amount IS NOT NULL -- a person's score is that of the newest open deal
+    ORDER BY worth DESC, d.deal_id LIMIT 20`, [], { missingOk: true });
+}
+
 async function scoreBoard() {
-  const runs = await query(`SELECT ${RUN} FROM ${T.score_runs} r ORDER BY r.scored_at DESC, r.run_id LIMIT 100`, [], { missingOk: true });
+  const runs = await scoreRuns();
   const people = runs.length && runs[0].state !== "too_few" ? await query(`
     SELECT s.person_id, p.name, p.company_name, p.job_title, p.email_kind, ${iso("p.created_at")} AS created_at, s.score, s.reasons, count(*) OVER () AS total
     FROM ${T.scores} s JOIN ${T.people} p ON p.person_id = s.person_id WHERE s.recipe = ? ORDER BY s.score DESC, s.person_id LIMIT 100`, [runs[0].recipe], { missingOk: true }) : [];
@@ -763,12 +790,16 @@ const routes = {
     return { ...row, example: PREFIX === "dashi_demo" };
   },
   "/api/today": async () => {
-    const [rows, counts, [{ now }]] = await Promise.all([quietPeople(), quietCounts(), synced()]);
-    return { now, rows, counts, days: QUIET_DAYS, kinds: QUIET_KINDS };
+    const [rows, counts, [{ now }], run] = await Promise.all([quietPeople(), quietCounts(), synced(), scoredRun()]);
+    const [scored, deals] = await Promise.all([withScores(rows, run), likelyDeals(run)]);
+    return { now, rows: scored, counts, days: QUIET_DAYS, kinds: QUIET_KINDS, run, deals };
   },
   "/api/person": personRecord,
   "/api/marks": contactMarks,
-  "/api/people": async (p) => ({ rows: await peopleList(p), page_size: PEOPLE_PAGE }),
+  "/api/people": async (p) => {
+    const [rows, run] = await Promise.all([peopleList(p), scoredRun()]);
+    return { rows: await withScores(rows, run), run, page_size: PEOPLE_PAGE };
+  },
   "/api/people/counts": async () => (await query(`${PEOPLE_ALL} SELECT count(*) AS people, count_if(visits_now > 0) AS seen_now, count_if(visits_before > 0) AS seen_before, count_if(last_at IS NULL) AS never_seen FROM a`))[0],
   "/api/traffic": trafficBySource,
   "/api/score": scoreBoard,

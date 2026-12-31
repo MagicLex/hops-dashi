@@ -166,7 +166,7 @@ The limits are ours, chosen so that a score is not shown on a handful of cases. 
 
 The interface makes it from the tables. The first rule that has rows leads:
 
-1. **Open deals**, when `deal_won` is `live`: by score times amount.
+1. **Open deals**, when `deal_won` is `live`: by score times amount, the 20 highest. A person has one score, that of the newest open deal, so only that deal stands here.
 2. **Went quiet**, always: contacts made within `new_within_days`, of the kinds in `email_kinds`, seen on day one and not since. Newest first. Day one must be over.
 
 A score in the state `trial` stands beside a row, named as a trial with its hit rate, and never sorts the list. What a user marks as done or later is kept in the app's own table.
