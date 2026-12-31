@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-app-theme>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hops-dashi</title>
+  <meta name="description" content="Shows a team that runs Umami and Twenty who to contact today, what each person did on the site, and which traffic brings people.">
+  <meta property="og:title" content="hops-dashi">
+  <meta property="og:description" content="Shows a team that runs Umami and Twenty who to contact today, what each person did on the site, and which traffic brings people.">
+  <link rel="icon" type="image/svg+xml" href="static/icon.svg">
+  <script>
+    // Relative URLs resolve against the proxy mount only with a trailing slash.
+    if (!location.pathname.endsWith("/")) location.replace(location.pathname + "/" + location.search);
+  </script>
+  <script>
+    // The mode the user picked, set before the first paint so a reload never flashes.
+    try { const t = localStorage.getItem("hops-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <link rel="stylesheet" href="static/app.css">
+  <link rel="stylesheet" href="static/themes/warm-stone.css">
+  <script src="static/vendor/chart.umd.min.js"></script>
+  <script src="static/chart-theme.js"></script>
+  <script src="static/vendor/marked.umd.js"></script>
+  <script src="static/vendor/purify.min.js"></script>
+  <script type="module" src="static/app.js"></script>
+</head>
+<body>
+  <main class="product">
+    <header class="top">
+      <hgroup><h1>hops-dashi</h1></hgroup>
+      <nav class="views" aria-label="Views"><a href="#today" aria-current="page">Today</a><a href="#people">People</a><a href="#traffic">Traffic</a><a href="#score">Score</a></nav>
+      <div class="tools"><span id="find"></span><span id="age"></span></div>
+      <button class="mode" id="mode" type="button">Light</button>
+    </header>
+    <div class="view" data-view="today">
+      <div class="workbench">
+        <section>
+          <div class="today-head">
+            <h2 id="today-title">Contacts to reach</h2>
+            <p id="today-why"></p>
+          </div>
+          <div class="today-tools">
+            <label>Show
+              <select id="today-show">
+                <option value="todo">To reach</option>
+                <option value="deal">To reach, with an open deal</option>
+                <option value="later">Later</option>
+                <option value="done">Done</option>
+                <option value="all">All</option>
+              </select>
+            </label>
+            <ul class="today-key">
+              <li><span class="today-mark today-visit"></span>Visit</li>
+              <li><span class="today-mark today-ring"></span>Became a contact</li>
+              <li><span class="today-mark today-active"></span>Active</li>
+              <li><span class="today-mark today-silent"></span>Not seen since</li>
+            </ul>
+          </div>
+          <div class="today-cal" id="today-cal"></div>
+          <button class="secondary today-more" id="today-more" type="button" hidden>Draw all lines</button>
+          <div class="today-table">
+            <h3 id="today-table-title"></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Contact</th><th>Company</th><th class="num">Days quiet</th><th class="num">Open deal</th><th>Job title</th><th>Last action</th><th class="num">Steps on day one</th><th class="num">Visits</th><th>First came from</th><th>Contact since</th><th class="num">Employees</th><th>Country</th><th>State</th></tr></thead>
+                <tbody id="today-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <aside class="inspector" id="today-record" aria-label="Contact" hidden></aside>
+      </div>
+    </div>
+    <div class="view" data-view="people" hidden>
+      <div class="workbench">
+        <section>
+          <div class="people-head">
+            <h2 id="people-title">People</h2>
+            <p id="people-why"></p>
+          </div>
+          <div class="toolbar people-tools">
+            <span class="count" id="people-count"></span>
+            <label>Seen
+              <select id="people-seen"><option value="">Any time</option><option value="recent">In the last 30 days</option><option value="away">Not for 30 days</option><option value="never">Never</option></select>
+            </label>
+            <label>Deals
+              <select id="people-deals"><option value="">All</option><option value="open">Open deal</option><option value="won">Won deal</option><option value="none">No open or won deal</option></select>
+            </label>
+            <label>E-mail
+              <select id="people-kind"><option value="">All</option><option value="work">Work</option><option value="free">Free</option><option value="study">School or university</option><option value="none">None</option></select>
+            </label>
+            <label>Order
+              <select id="people-order"><option value="active">Most visits in 30 days</option><option value="seen">Last seen</option><option value="newest">Newest contact</option><option value="deal">Largest open deal</option></select>
+            </label>
+          </div>
+          <div class="table-wrap people-table">
+            <table>
+              <thead><tr><th>Contact</th><th>Company</th><th>Last seen</th><th class="num">Visits, 30 days</th><th class="num">30 days before</th><th class="num">Open deal</th><th class="num">Won deals</th><th>Job title</th><th>E-mail</th><th>First came from</th><th>Contact since</th><th class="num">Employees</th><th>Country</th></tr></thead>
+              <tbody id="people-rows"></tbody>
+            </table>
+          </div>
+          <div class="people-pages">
+            <button class="secondary" id="people-back" type="button" disabled>Previous 100</button>
+            <button class="secondary" id="people-next" type="button" disabled>Next 100</button>
+          </div>
+        </section>
+        <aside class="inspector" id="people-record" aria-label="Contact" hidden></aside>
+      </div>
+    </div>
+    <div class="view" data-view="traffic" hidden>
+      <section data-open-part="Traffic">
+        <h2>Traffic</h2>
+      </section>
+    </div>
+    <div class="view" data-view="score" hidden>
+      <section data-open-part="Score">
+        <h2>Score</h2>
+      </section>
+    </div>
+  </main>
+  <footer class="foot"><span class="made">Made in Hopsable</span></footer>
+</body>
+</html>

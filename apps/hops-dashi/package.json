@@ -1,0 +1,10 @@
+{
+  "name": "hops-dashi",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "description": "Shows a team that runs Umami and Twenty who to contact today, what each person did on the site, and which traffic brings people.",
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}

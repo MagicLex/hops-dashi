@@ -1,0 +1,679 @@
+/* Hopsworks app look (hops-design): tokens first, then components. Extend, don't restyle. */
+:root {
+  --accent: #1eb182;
+  --accent-soft: #e6f2ee;
+  --bg: #ffffff;
+  --tint: #f7f7f7;
+  --text: #252525;
+  --muted: #737373;
+  --line: #e5e5e5;
+  --danger: #e7000b;
+  --warn: #e0a100;
+  /* Chart marks (hops-design "Chart colours"); window.hopsChart holds the same values. */
+  --chart-focus: #1b7d5e;
+  --chart-context: #8a8a8a;
+  --chart-series-1: #186781;
+  --chart-series-2: #8449bb;
+  --radius: 10px;
+  /* hops-design mono: code, ids, paths, SQL. */
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* Body and heading faces; a theme (static/themes/) sets its own. */
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-head: var(--font);
+  --on-accent: #ffffff;
+  /* The one spacing scale. */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  /* An output shown as an object (.sheet, .thumb): white in light, one step above the stage in dark. */
+  --paper: #ffffff; --paper-text: #252525; --paper-muted: #737373; --paper-line: #e5e5e5;
+  color-scheme: light;
+}
+/* The dark mode (hops-design "Tokens", dark column): the system's choice unless the user
+   picked one with the mode button, which sets data-theme on <html> (app.js). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent-soft: #12261f; --bg: #0b0d10; --tint: #14171b; --text: #ececec; --muted: #9a9fa6;
+    --line: #262a30; --danger: #ff6467;
+    --paper: #1c2026; --paper-text: #ececec; --paper-muted: #9a9fa6; --paper-line: #2c3138;
+    --chart-focus: #1eb182; --chart-context: #7a7a7a; --chart-series-1: #41b7dc; --chart-series-2: #9b51e0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --accent-soft: #12261f; --bg: #0b0d10; --tint: #14171b; --text: #ececec; --muted: #9a9fa6;
+  --line: #262a30; --danger: #ff6467;
+  --paper: #1c2026; --paper-text: #ececec; --paper-muted: #9a9fa6; --paper-line: #2c3138;
+  --chart-focus: #1eb182; --chart-context: #7a7a7a; --chart-series-1: #41b7dc; --chart-series-2: #9b51e0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+/* Keep the scrollbar's space: content that shrinks while it reloads would
+   otherwise drop the scrollbar and shift the centred page sideways. */
+html { scrollbar-gutter: stable; }
+body {
+  margin: 0;
+  font: 15px/1.5 var(--font);
+  background: var(--bg);
+  color: var(--text);
+}
+h1, h2, h3 { line-height: 1.25; margin: 0; font-family: var(--font-head); }
+.display .figure, .verdict .figure, .stat .value { font-family: var(--font-head); }
+h1 { font-size: 1.15rem; font-weight: 600; }
+h2 { font-size: 1rem; font-weight: 600; margin-bottom: var(--s3); }
+
+/* The mode button: quiet, in every app, wherever its layout puts it. */
+.mode {
+  background: none; color: var(--muted); font-weight: 500; font-size: 0.85rem;
+  border: 1px solid var(--line); padding: var(--s1) var(--s3); justify-self: start;
+}
+.mode:hover { color: var(--text); filter: none; }
+
+/* Sections are grouped by spacing and a hairline between them: no box per section. */
+main {
+  max-width: 72rem; margin: 0 auto; padding: var(--s5);
+  /* minmax(0, 1fr): a grid column grows to its widest content unless told it may shrink. */
+  display: grid; gap: var(--s5); grid-template-columns: minmax(0, 1fr);
+}
+main > section + section { border-top: 1px solid var(--line); padding-top: var(--s5); }
+/* A heading after other content in the same section opens a new group: twice the gap inside one. */
+section > * + h2 { margin-top: var(--s6); }
+
+/* Key figures in one row, divided by hairlines: each stat draws its own left rule, and
+   the row, pulled left by one padding, clips the rule of the first stat on every line,
+   so a wrapped row lines up and keeps its rules. */
+.stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  margin-left: calc(-1 * var(--s4)); overflow: hidden;
+  min-width: min(27rem, 100%); /* three cells in a row, also beside a title in a flex row */
+}
+.stat {
+  /* min-width: 0 lets the cell shrink; container-type sizes the value to the cell, and gives a cell
+     outside a grid no width of its own but the intrinsic one named here. */
+  min-width: 0; container-type: inline-size; contain-intrinsic-inline-size: 7rem;
+  padding: var(--s1) var(--s4); box-shadow: -1px 0 0 var(--line);
+}
+.stat .label { display: block; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.stat .value {
+  display: block;
+  /* A long figure ($1,803,299.12) shrinks with its cell, on one line; past the smallest
+     size it ends in an ellipsis, and the full figure goes in the element's title. */
+  font-size: clamp(0.875rem, 11cqi, 1.75rem); font-weight: 600; line-height: 1.2;
+  font-variant-numeric: tabular-nums; margin-top: var(--s1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.stat .value.accent { color: var(--accent); }
+.stat .value.danger { color: var(--danger); }
+
+/* Charts side by side when the page is wide enough, stacked below that. */
+.charts {
+  display: grid; gap: var(--s5);
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+}
+figure { margin: 0; min-width: 0; }
+/* A chart's text is HTML around its canvas: the finding, its unit line, then the source. */
+figcaption { margin-bottom: var(--s3); }
+figcaption .finding { font-weight: 600; }
+figcaption .unit, figure .source { color: var(--muted); font-size: 0.8rem; }
+figure .source { margin: var(--s2) 0 0; }
+/* The canvas fills this box; its height is reserved and the same at every width, so nothing
+   moves when data arrives or the page narrows. */
+.chart { position: relative; height: 15rem; }
+.chart .error, .chart .empty { position: absolute; inset: 0; display: grid; place-items: center; }
+/* The chart's numbers, one click away. */
+.numbers { margin-top: var(--s2); font-size: 0.85rem; }
+.numbers summary { color: var(--muted); cursor: pointer; width: fit-content; }
+.numbers .table-wrap { margin-top: var(--s2); }
+
+/* A card is for content that must stand apart (an alert, a form beside other content);
+   one level only. */
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); }
+
+form { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+label { color: var(--muted); font-size: 0.9rem; }
+input, select, textarea, button { font: inherit; border-radius: 8px; padding: var(--s2) var(--s3); }
+input, select, textarea {
+  border: 1px solid var(--line); background: var(--bg); color: var(--text); min-width: 10rem;
+}
+/* A box, a switch or a slider keeps its own size: the 10rem above would stretch it and squeeze its label. */
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-width: 0; padding: 0; }
+input:is([type="checkbox"], [type="radio"]) { flex: none; accent-color: var(--accent); }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+/* A field that finds one of many names (static/search.js): its finds lie over what is below it. */
+.search { position: relative; min-width: 0; max-width: 100%; }
+.search input { width: 100%; }
+.finds {
+  position: absolute; z-index: 5; top: calc(100% + var(--s1)); left: 0; right: 0; max-height: 20rem; overflow: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+}
+/* Empty, it shows nothing and stays in the page, so that a screen reader hears its first words. */
+.finds:not(:has(> :not(:empty))) { border: 0; }
+.finds p { margin: 0; padding: var(--s2) var(--s3); color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
+.finds p:empty { padding: 0; }
+.finds ul { list-style: none; margin: 0; padding: 0; }
+.finds li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s3); cursor: pointer; }
+.finds li:hover, .finds li[aria-selected="true"] { background: var(--tint); }
+.finds .detail { color: var(--muted); font-size: 0.875rem; }
+.finds .further { border-top: 1px solid var(--line); color: var(--accent); }
+textarea { display: block; width: 100%; resize: vertical; }
+select {
+  appearance: none; -webkit-appearance: none; padding-right: var(--s6); text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23737373' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.5l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right var(--s3) center; background-size: 12px;
+}
+button {
+  border: none; background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer;
+}
+button:hover { filter: brightness(1.05); }
+/* Every other action: neutral and outlined, still a button at rest; the accent is the one primary. */
+button.secondary { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+/* Every click answers: the control gives under the pointer, then springs back. */
+button, .clickable, .thumb { transition: transform 0.15s, filter 0.15s; }
+button:active { transform: scale(0.96); transition-duration: 0.05s; }
+.clickable:active { transform: scale(0.985); transition-duration: 0.05s; }
+button:disabled { opacity: 0.6; cursor: progress; }
+
+/* Tabs are text on one hairline, and the selected tab is underlined in the accent: a filled
+   button is the view's one primary action, never a tab. A long list scrolls sideways. */
+.tabs {
+  display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  flex: none; background: none; color: var(--muted); font-weight: 500; white-space: nowrap;
+  border-bottom: 2px solid transparent; border-radius: 0;
+}
+.tab:hover { color: var(--text); filter: none; }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+[role="tabpanel"] { padding-top: var(--s4); }
+
+/* A question box: the textarea and its button share one border, the width of the container.
+   field-sizing grows the textarea with its text from two lines up to the cap, then it scrolls. */
+.ask {
+  display: flex; gap: var(--s2); width: 100%; flex-wrap: nowrap; align-items: flex-end; padding: var(--s2);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg);
+}
+.ask:focus-within { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.ask textarea {
+  flex: 1; width: 100%; min-width: 0; min-height: 3.5rem; max-height: 12rem;
+  field-sizing: content; resize: none; overflow-y: auto;
+  border: none; outline: none; background: none; padding: var(--s1) var(--s2);
+}
+.ask button { flex: none; }
+#result:not(:empty) { margin-top: var(--s3); }
+#result:not(.markdown) p { margin: 0; }
+
+/* An agent's reply, rendered by renderMarkdown (app.js): blocks on the spacing scale, tables
+   with the table look below, code in the mono stack on the tint. */
+.markdown > * { margin: 0; }
+.markdown > * + * { margin-top: var(--s3); }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 { font-size: 1rem; font-weight: 600; }
+.markdown ul, .markdown ol { padding-left: var(--s5); }
+.markdown a { color: var(--accent); }
+/* A column the Markdown aligns (`---:`) keeps that alignment over the table look's left headers. */
+.markdown [align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+.markdown [align="center"] { text-align: center; }
+.markdown blockquote { border-left: 2px solid var(--line); padding-left: var(--s3); color: var(--muted); }
+.markdown code { font-family: var(--mono); font-size: 0.875em; background: var(--tint); border-radius: 4px; padding: 0 var(--s1); }
+.markdown pre {
+  font-family: var(--mono); font-size: 0.85rem; line-height: 1.45; overflow-x: auto;
+  background: var(--tint); border: 1px solid var(--line); border-radius: 8px; padding: var(--s3);
+}
+.markdown pre code { background: none; padding: 0; font-size: inherit; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+td, th { padding: var(--s2); border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { padding-left: 0; }
+/* A slight zebra, half the tint, so a long row stays easy to follow; the hover is the full tint.
+   :where() keeps the zebra under a selected row's own background. */
+tbody tr:where(:nth-child(even)) { background: color-mix(in srgb, var(--tint) 50%, transparent); }
+tbody tr:hover { background: var(--tint); }
+/* Quantities right-aligned; ids are labels, left-aligned with tabular digits. */
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.id { font-variant-numeric: tabular-nums; }
+/* A table wider than the page scrolls inside this frame. contain: inline-size keeps
+   the table's width out of every ancestor's size, so no grid or flex row around it
+   grows past the right edge of the page. */
+.table-wrap {
+  overflow-x: auto; contain: inline-size;
+  /* A shade on the side that has more to scroll to: the two ground-coloured covers scroll with the
+     table and hide a shade once its edge is reached. */
+  background:
+    linear-gradient(to right, var(--bg) 30%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 30%, transparent) right / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--line), transparent) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--line), transparent) right / 0.75rem 100% no-repeat scroll;
+}
+
+.bar { display: flex; align-items: center; gap: var(--s2); }
+.bar .track { flex: 1; height: 0.5rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 999px; background: var(--accent); }
+.bar .fill.high { background: var(--danger); }
+.bar .fill.mid { background: var(--warn); }
+.bar .num { min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Status is a dot and a word, never color alone. */
+.status::before { content: "●"; margin-right: var(--s1); color: var(--accent); }
+.status.high::before { color: var(--danger); }
+
+.muted { color: var(--muted); }
+.empty, .error { color: var(--muted); padding: var(--s4) 0; text-align: center; }
+.error { color: var(--danger); }
+.empty .retry, .error .retry {
+  background: none; color: var(--accent); padding: 0 0 0 var(--s2); border-radius: 0;
+}
+.empty .retry:hover, .error .retry:hover { filter: none; text-decoration: underline; }
+.loading {
+  height: 1rem; border-radius: 6px; margin: var(--s2) 0;
+  background: linear-gradient(90deg, var(--line), var(--tint), var(--line));
+  background-size: 200% 100%; animation: shimmer 1.2s infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+/* A list being reloaded keeps its rows, dimmed, until the new ones arrive. */
+[aria-busy="true"] { opacity: 0.55; transition: opacity 0.15s; }
+
+@media (max-width: 40rem) {
+  main { padding: var(--s4); }
+  /* A field keeps room for its value: the buttons beside it wrap to the next line first. */
+  input, select { min-width: 0; flex: 1 1 10rem; }
+}
+
+/* ---- Two sides: .hero, .display, .stage, .sheet. ------------------------------------------
+   Primitives, not a page frame (hops-design "Layout: qualities, not a frame"). A .hero holds a
+   headline on one side and an object on the other; below 60rem they stack. Its sizes are
+   reserved, so nothing under it moves when its content changes. Both sides start at the top,
+   never a figure floating in the middle of the stage's height. */
+.hero {
+  display: grid; gap: var(--s6); align-items: start;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+@media (max-width: 60rem) { .hero { grid-template-columns: minmax(0, 1fr); } }
+/* The headline figure: a small label, then the number at display size. A .unit part (the
+   currency sign, the decimals, a %) wears the accent. */
+.display .label { color: var(--muted); font-size: 0.85rem; }
+.display .figure {
+  font-size: clamp(2.5rem, 9cqi + 1rem, 4.75rem); font-weight: 700; line-height: 1;
+  letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.display { container-type: inline-size; }
+.display .figure .unit { color: var(--accent); }
+/* The parts of the headline figure: one bar split by share, its legend under it. */
+.split { display: flex; gap: 3px; height: 12px; margin-top: var(--s4); }
+.split > * { border-radius: 6px; min-width: 6px; background: var(--chart-series-1); }
+.split > :nth-child(2) { background: var(--chart-series-2); }
+.parts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin-top: var(--s2); font-size: 0.85rem; color: var(--muted); }
+.parts b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; margin-left: var(--s2); }
+.parts > * > span::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+  margin-right: 6px; background: var(--chart-series-1);
+}
+.parts > :nth-child(2) > span::before { background: var(--chart-series-2); }
+/* Three parts or more (hops-design "Three categories or more"): every part in context, and the part
+   the finding names, marked .focus in the bar and in the legend, in focus. */
+.split:has(> :nth-child(3)) > *, .parts:has(> :nth-child(3)) > * > span::before { background: var(--chart-context); }
+.split > .focus, .parts > .focus > span::before { background: var(--chart-focus); }
+/* Who or what the numbers belong to: initials in a chip, a value beside it. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s4); }
+.chip { display: inline-flex; align-items: center; gap: var(--s2); font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.av {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px;
+  border-radius: 8px; background: var(--accent-soft); color: var(--chart-focus);
+  font-size: 0.7rem; font-weight: 600; font-style: normal;
+}
+/* A file drop: the primary button, then a drawing or two words, never a sentence. */
+.drop {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); margin-top: var(--s5);
+  padding: var(--s4); border-radius: var(--radius); background: var(--accent-soft);
+}
+.drop.over { outline: 2px solid var(--accent); }
+/* The stage holds the app's output as an object on the page's own ground, and on it a .sheet
+   (a page, a result, a card) that is the one place a shadow is used. The sheet takes the paper
+   tokens, so it follows the mode like the page. No fill of its own: a card on a tinted panel is a
+   panel on a fill; only a photo (.stage.photo) gives the stage a ground. */
+.stage { min-width: 0; }
+.sheet {
+  --bg: var(--paper); --text: var(--paper-text); --muted: var(--paper-muted); --line: var(--paper-line);
+  background: var(--bg); color: var(--text); border-radius: 6px; padding: var(--s5);
+  max-width: 35rem; margin: 0 auto; display: flex; flex-direction: column;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1);
+}
+.sheet > .end { margin-top: auto; }
+/* An output shaped as a page (an invoice, a document, a slide) reserves a page's height, so the
+   stage holds still while pages swap; any other sheet is as tall as its content. */
+.sheet.page { min-height: 30rem; }
+/* A chart or a form shown as the object on the stage: the paper look at its own size. */
+.sheet.wide { max-width: none; min-height: 0; }
+/* On a phone the paper with its shadow is the one box, and the output keeps the width of the page. */
+@media (max-width: 40rem) {
+  .sheet, .sheet.wide { padding: var(--s4); }
+}
+/* A photo as the stage's ground (hops-app references/images.md): it fills the stage behind the
+   sheet, and the sheet keeps its paper. Its credit sits in the foot. */
+.stage.photo {
+  padding: var(--s6); border-radius: 16px; background-color: var(--tint);
+  background-image: url("img/cover.jpg"); background-size: cover; background-position: center;
+}
+@media (max-width: 40rem) { .stage.photo { padding: var(--s4); } }
+.credit { margin-left: var(--s4); color: var(--muted); font-size: 0.8rem; }
+.credit a { color: inherit; }
+/* A value marked on the sheet: a tint of its series colour, the full text kept. */
+.mark-1, .mark-2, .mark-3 { border-radius: 4px; padding: 1px 5px; font-weight: 600; }
+.mark-1 { background: rgba(27, 125, 94, 0.3); }
+.mark-2 { background: rgba(24, 103, 129, 0.25); }
+.mark-3 { background: rgba(132, 73, 187, 0.25); }
+/* The other objects, small: click one to put it on the stage. */
+.thumbs { display: flex; flex-wrap: wrap; gap: var(--s3); justify-content: center; margin-top: var(--s4); }
+.thumb {
+  --bg: var(--paper); --text: var(--paper-text); --line: var(--paper-line);
+  width: 64px; height: 84px; padding: 8px 7px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--bg); color: var(--text); font-size: 8px; font-weight: 700; text-align: left;
+  display: flex; flex-direction: column; gap: 5px; overflow: hidden;
+}
+.thumb:hover { transform: translateY(-2px); filter: none; }
+.thumb[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: 0; }
+/* An attribute of a row (a rate, a type, a plan): a pill. A state stays a dot and a word. */
+.badge {
+  display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.7rem;
+  font-weight: 500; background: var(--tint); color: var(--muted); white-space: nowrap;
+}
+.badge.accent { background: var(--accent-soft); color: var(--chart-focus); }
+/* A row's share of the total, under its number. */
+.share { display: block; height: 3px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.share > * { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+/* A row that opens something: it gives on a click, and the chosen one is a full tinted band. */
+tr.clickable { cursor: pointer; }
+tr.clickable[aria-selected="true"], tr.clickable.selected { background: var(--accent-soft); }
+
+/* Motion answers an action, never a load: .acted is set on <html> at the first pointer or key
+   press (app.js), so nothing animates while the page loads or reloads. */
+.acted .sheet.swap { animation: rise 0.35s ease both; }
+.acted, .acted body, .acted .stage { transition: background-color 0.2s, color 0.2s; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---- Tools: a toolbar, sortable dense tables, a list beside an inspector, the mark ----------
+   hops-design references/complex-ui.md. Controls in a toolbar are 32px tall, like a dense row. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.toolbar .count { margin-right: auto; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.toolbar input, .toolbar select, .toolbar button { padding: 5px var(--s3); font-size: 0.875rem; }
+/* The toolbar's padding shorthand would put a select's text under its chevron. */
+.toolbar select { padding-right: var(--s6); }
+.toolbar input[type="search"] { flex: 0 1 16rem; min-width: 0; }
+table.dense { font-size: 0.875rem; }
+table.dense td, table.dense th { padding: 6px var(--s2); }
+/* A sortable header is a button in the th; the arrow shows on the sorted column, on hover elsewhere. */
+th .sort {
+  background: none; color: inherit; font: inherit; padding: 0; border-radius: 0;
+  display: inline-flex; gap: var(--s1); align-items: center;
+}
+th .sort::after { content: "↓"; opacity: 0; }
+th .sort:hover::after { opacity: 0.5; }
+th[aria-sort="ascending"] .sort::after { content: "↑"; opacity: 1; }
+th[aria-sort="descending"] .sort::after { opacity: 1; }
+th.num .sort { flex-direction: row-reverse; }
+/* The chosen row: a tint and a full outline, never an edge accent. */
+tr[aria-selected="true"] { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+/* Records left, the selected record's inspector right; stacked below 60rem. */
+.workbench { display: grid; gap: var(--s5); align-items: start; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); }
+.inspector { position: sticky; top: var(--s4); min-width: 0; border-left: 1px solid var(--line); padding-left: var(--s5); }
+@media (max-width: 60rem) {
+  .workbench { grid-template-columns: minmax(0, 1fr); }
+  .inspector { position: static; border-left: none; border-top: 1px solid var(--line); padding: var(--s5) 0 0; }
+}
+.inspector h2 { margin-bottom: var(--s1); overflow-wrap: anywhere; }
+.inspector .sections details { border-top: 1px solid var(--line); padding: var(--s3) 0; }
+.inspector .sections details:first-of-type { margin-top: var(--s4); }
+.inspector .sections summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; }
+.inspector .sections summary + * { margin-top: var(--s3); }
+/* Properties: a label column sized to its longest label, values beside it. */
+.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); margin: 0; font-size: 0.875rem; }
+.props dt { color: var(--muted); }
+.props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.props dd.num { font-variant-numeric: tabular-nums; }
+.props dd.id { font-family: var(--mono); font-size: 0.8rem; }
+kbd {
+  font-family: var(--mono); font-size: 0.75rem; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 var(--s1);
+}
+/* A result on the stage: the score at display size, its band, the reasons under it. */
+.verdict .label { color: var(--muted); font-size: 0.85rem; }
+.verdict .figure { font-size: 3rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.verdict .class { font-weight: 600; margin-top: var(--s1); }
+.reasons { list-style: none; padding: 0; margin: var(--s4) 0 var(--s4); display: grid; gap: var(--s2); }
+.reasons li { display: grid; grid-template-columns: minmax(0, 1fr) 40% 3.5rem; gap: var(--s2); align-items: center; font-size: 0.875rem; }
+.reasons .track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.reasons .fill { height: 100%; border-radius: 3px; background: var(--chart-focus); }
+.reasons .fill.down { background: var(--chart-context); }
+.reasons .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* A source line under a chart, a result or a page: muted, small. */
+.source { color: var(--muted); font-size: 0.8rem; }
+/* The key figures under the hero's headline. */
+.hero .stats { margin-top: var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); }
+/* On a phone the key figures sit two by two, each value whole: four never break 3 + 1. */
+@media (max-width: 40rem) { .hero .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Beside the stage, the headline side is as tall as the stage, and stats that end it run as rows
+   (label left, value right) that grow into the height left, up to 5rem each: no blank page under
+   a short headline beside a chart's sheet. Beside a taller stage (a long page) the rest stays
+   under the rows, where look reports it. A hero with no stage lays out its parts by itself. */
+@media (min-width: 60.0625rem) {
+  .hero:where(:has(> .stage)) > :not(.stage) { align-self: stretch; display: flex; flex-direction: column; }
+  .hero:where(:has(> .stage)) > :not(.stage) > .stats:last-child { display: contents; }
+  .hero:where(:has(> .stage)) > :not(.stage) > .stats:last-child > :first-child { margin-top: var(--s5); }
+  .hero:where(:has(> .stage)) > :not(.stage) > .stats:last-child .stat {
+    flex: 1 1 auto; max-height: 5rem;
+    display: flex; justify-content: space-between; align-items: center; gap: var(--s4);
+    padding: var(--s2) 0; box-shadow: 0 -1px 0 var(--line);
+  }
+  .hero:where(:has(> .stage)) > :not(.stage) > .stats:last-child .stat .label { font-size: 0.875rem; }
+  .hero:where(:has(> .stage)) > :not(.stage) > .stats:last-child .stat .value { margin-top: 0; }
+}
+/* A form of fields: the fields, then its button under them. */
+form:has(> .fields) { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--s4); }
+form:has(> .fields) > button { align-self: flex-start; }
+/* The fields of a prediction form: a label above each, two columns when there is room. */
+.fields { display: grid; gap: var(--s3) var(--s4); grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+.fields label { display: grid; gap: var(--s1); align-content: start; }
+.fields input, .fields select { min-width: 0; width: 100%; color: var(--text); }
+/* The page's foot: the "Made in Hopsable" mark, quiet muted text on main's edges. A page published
+   through Hopsable gets the host's own mark, a link, and app.js then removes this one. */
+.foot { max-width: 72rem; margin: 0 auto; padding: var(--s4) var(--s5); }
+@media (max-width: 40rem) { .foot { padding-inline: var(--s4); } }
+.made { color: var(--muted); font-size: 0.8rem; }
+/* A title and the one line under it. */
+hgroup > p { margin: var(--s1) 0 0; }
+/* The start's page (a main holding only its title, description and mode button) shows no mark:
+   the mark never leads an empty page. It shows once the app writes its own content. */
+main:not(:has(> :not(h1, hgroup, .mode))) + .foot { display: none; }
+
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); }
+.top .mode { flex: none; }
+/* The places of the page's parts, in sixths of its width. Thirds beside a two-thirds part share one column. */
+.page-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s5); align-items: start; }
+.page-grid > div { grid-column: span var(--part-width); min-width: 0; }
+.page-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+@media (max-width: 40rem) { .page-grid > div { grid-column: 1 / -1; } }
+
+main.product { max-width: none; min-height: calc(100svh - 3.5rem); padding: 0; gap: 0; grid-template-rows: auto minmax(0, 1fr); font-size: 14px; line-height: 20px; }
+.product > .top { position: sticky; z-index: 4; top: 0; align-items: center; min-height: 3rem; padding: 0 var(--s4); background: var(--bg); border-bottom: 1px solid var(--line); }
+.product > .top h1 { font-family: var(--font); font-size: 15px; white-space: nowrap; }
+.product .views { display: flex; flex: 1 1 auto; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.product .views a { display: flex; align-items: center; padding: 2px var(--s3) 0; color: var(--muted); font-weight: 500; white-space: nowrap; text-decoration: none; border-bottom: 2px solid transparent; }
+.product .views a:hover { color: var(--text); }
+.product .views a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+.product .views a:focus-visible { outline-offset: -2px; }
+.product .tools { display: flex; flex: 0 1000 auto; align-items: center; justify-content: flex-end; gap: var(--s3); min-width: 6rem; color: var(--muted); font-size: 12px; }
+.product .tools:not(:has(> :empty)) { min-width: 12.25rem; }
+/* In a narrow Preview the search and the age of the data give way first, and the names of the views stay whole. */
+.product #find { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s2); min-width: 6rem; }
+.product #find :is(input, :has(> input)) { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.product #age { flex: 0 1 auto; min-width: 5.5rem; line-height: 15px; text-align: right; }
+.product .tools:not(:has(> :not(:empty))) { display: none; }
+.product .view { min-width: 0; padding: var(--s4); }
+.product :is(input, select, button):not(.mode, .sort) { min-height: 32px; padding-block: 5px; font-size: 14px; }
+/* A title stands level with the fields beside it: the start gives it a space below. */
+.product .toolbar :is(h2, h3) { margin: 0; }
+.product table { font-size: 14px; }
+.product :is(td, th) { height: 32px; padding-block: 5px; white-space: nowrap; }
+.product th { font-size: 12px; }
+/* The text of a row stands in from the edge of its tint, and the columns still line up with what is above them. */
+.product .table-wrap { margin-inline: calc(-1 * var(--s2)); }
+.product .table-wrap :is(td, th):first-child { padding-left: var(--s2); }
+.product .id { font-family: var(--mono); font-size: 13px; }
+/* A table shows the columns that fit, from the first on (fit in app.js), and the others stand in the record. A last column
+   with a button stays, and the ones before it go. */
+.product table[data-fit="1"] tr > :nth-child(n + 2):not([data-act] :last-child),
+.product table[data-fit="2"] tr > :nth-child(n + 3):not([data-act] :last-child),
+.product table[data-fit="3"] tr > :nth-child(n + 4):not([data-act] :last-child),
+.product table[data-fit="4"] tr > :nth-child(n + 5):not([data-act] :last-child),
+.product table[data-fit="5"] tr > :nth-child(n + 6):not([data-act] :last-child),
+.product table[data-fit="6"] tr > :nth-child(n + 7):not([data-act] :last-child),
+.product table[data-fit="7"] tr > :nth-child(n + 8):not([data-act] :last-child),
+.product table[data-fit="8"] tr > :nth-child(n + 9):not([data-act] :last-child),
+.product table[data-fit="9"] tr > :nth-child(n + 10):not([data-act] :last-child),
+.product table[data-fit="10"] tr > :nth-child(n + 11):not([data-act] :last-child),
+.product table[data-fit="11"] tr > :nth-child(n + 12):not([data-act] :last-child),
+.product table[data-fit="12"] tr > :nth-child(n + 13):not([data-act] :last-child),
+.product table[data-fit="13"] tr > :nth-child(n + 14):not([data-act] :last-child),
+.product table[data-fit="14"] tr > :nth-child(n + 15):not([data-act] :last-child),
+.product table[data-fit="15"] tr > :nth-child(n + 16):not([data-act] :last-child) { display: none; }
+/* A column with one value in every row says it once, above the table. */
+.product table[data-same~="1"] tr > :nth-child(1):not([colspan]),
+.product table[data-same~="2"] tr > :nth-child(2):not([colspan]),
+.product table[data-same~="3"] tr > :nth-child(3):not([colspan]),
+.product table[data-same~="4"] tr > :nth-child(4):not([colspan]),
+.product table[data-same~="5"] tr > :nth-child(5):not([colspan]),
+.product table[data-same~="6"] tr > :nth-child(6):not([colspan]),
+.product table[data-same~="7"] tr > :nth-child(7):not([colspan]),
+.product table[data-same~="8"] tr > :nth-child(8):not([colspan]),
+.product table[data-same~="9"] tr > :nth-child(9):not([colspan]),
+.product table[data-same~="10"] tr > :nth-child(10):not([colspan]),
+.product table[data-same~="11"] tr > :nth-child(11):not([colspan]),
+.product table[data-same~="12"] tr > :nth-child(12):not([colspan]),
+.product table[data-same~="13"] tr > :nth-child(13):not([colspan]),
+.product table[data-same~="14"] tr > :nth-child(14):not([colspan]),
+.product table[data-same~="15"] tr > :nth-child(15):not([colspan]) { display: none; }
+.product .table-wrap[data-says]::before { content: attr(data-says); display: block; padding: 0 var(--s2) var(--s2); color: var(--muted); font-size: 12px; line-height: 16px; }
+/* A name is read whole: columns go before letters do, and a long name takes a second line. The app's own styles do not cut it. */
+.product table[data-name="1"] tr > :nth-child(1),
+.product table[data-name="2"] tr > :nth-child(2),
+.product table[data-name="3"] tr > :nth-child(3) { min-width: var(--name-room); max-width: none !important; white-space: normal !important; }
+.product table[data-name="1"] td:nth-child(1) :where(span, div, a, b, strong, small, p),
+.product table[data-name="2"] td:nth-child(2) :where(span, div, a, b, strong, small, p),
+.product table[data-name="3"] td:nth-child(3) :where(span, div, a, b, strong, small, p) { max-width: none !important; overflow: visible !important; white-space: inherit !important; }
+.product table[data-name][data-measure] tr > :nth-child(n) { white-space: nowrap !important; }
+.product .fold { display: none; }
+/* The accent is for what needs somebody, and what is well stays quiet. */
+.product .status:not(.now, .high)::before { color: var(--muted); }
+.product tr[aria-selected="true"] > :first-child { font-weight: 600; }
+.product .workbench { grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); }
+/* With no record open the list has the whole width. */
+.product .workbench:has(> .inspector[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.product .inspector { top: calc(3rem + var(--s4)); }
+.product + .foot { max-width: none; padding: var(--s2) var(--s4); }
+@media (max-width: 60rem) {
+  /* The picked record lies over the list, under the bar, and the list keeps its place. On a phone it has the whole screen.
+     An app that sets two columns of its own has them on a wide page alone: here they left the list 7px. */
+  .product .workbench { grid-template-columns: minmax(0, 1fr) !important; }
+  .product .inspector { position: fixed; z-index: 3; inset: 3rem 0 0; overflow: auto; padding: var(--s4); border: 0; background: var(--bg); }
+  .product .inspector[hidden] { display: none; }
+}
+@media (max-width: 40rem) {
+  /* The name with the age of the data under it, and the mode button beside both. */
+  .product > .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); padding-top: var(--s2); }
+  .product > .top h1 { white-space: normal; }
+  .product > .top .mode { grid-area: 1 / 2 / span 2; align-self: center; }
+  .product .tools { display: contents; }
+  .product #age { grid-area: 2 / 1; color: var(--muted); font-size: 12px; line-height: 16px; text-align: left; }
+  .product .views { grid-area: 3 / 1 / auto / -1; min-height: 40px; margin: 0 calc(-1 * var(--s3)); }
+  .product #find { grid-area: 4 / 1 / auto / -1; padding: var(--s2) 0; }
+  .product :is(#find, #age):empty { display: none; }
+  /* Two filters or more stand behind one button, which says what is set. */
+  .product .fold { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .product .toolbar:not(.is-open) > .folds { display: none; }
+  /* The values of the next columns stand under the name, where a decision needs them (fit in app.js). */
+  .product [data-more]::after { content: attr(data-more); display: block; color: var(--muted); font-size: 12px; line-height: 16px; white-space: normal; }
+  .product .inspector { z-index: 5; inset: 0; }
+  .product :is(input, select, button):not(.mode, .sort) { min-height: 40px; }
+}
+
+/* The product's colours, made from its subject's #3571ee. */
+html:root { --bg: #f8fafe; --tint: #edf3fe; --line: #cdddfa; --text: #151f32; --muted: #5e697e; --accent: #3062c9; --on-accent: #ffffff; --accent-soft: #dbe7fd; --danger: #d02c2a; --paper: #fdfdfd; --paper-text: #151f32; --paper-muted: #5e697e; --paper-line: #cdddfa; --chart-focus: #3062c9; --chart-context: #838996; }
+@media (prefers-color-scheme: dark) { html:root:not([data-theme="light"]) { --bg: #081329; --tint: #0f1d38; --line: #273757; --text: #e9f0fe; --muted: #99a5bb; --accent: #87b0ff; --on-accent: #0c1628; --accent-soft: #20304f; --danger: #fe655b; --paper: #172642; --paper-text: #e9f0fe; --paper-muted: #99a5bb; --paper-line: #273757; --chart-focus: #87b0ff; --chart-context: #6b727e; } }
+html:root[data-theme="dark"] { --bg: #081329; --tint: #0f1d38; --line: #273757; --text: #e9f0fe; --muted: #99a5bb; --accent: #87b0ff; --on-accent: #0c1628; --accent-soft: #20304f; --danger: #fe655b; --paper: #172642; --paper-text: #e9f0fe; --paper-muted: #99a5bb; --paper-line: #273757; --chart-focus: #87b0ff; --chart-context: #6b727e; }
+
+/* The app's own styles */
+
+/* Today: one calendar, a line for each contact, today at its right edge. */
+.today-head h2 { margin: 0; font-size: 22px; line-height: 28px; }
+.today-head p { margin: var(--s1) 0 0; color: var(--muted); }
+.today-head p b { color: var(--text); font-weight: 600; }
+.today-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s2) var(--s4); margin: var(--s3) 0; }
+.today-tools label { display: flex; align-items: center; gap: var(--s2); }
+.today-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; line-height: 16px; }
+.today-key li { display: flex; align-items: center; gap: 6px; }
+.today-cal { --today-who: 25rem; position: relative; }
+.today-days { position: absolute; inset: 0 var(--today-who) 0 0; border-right: 2px solid var(--accent); pointer-events: none; }
+.today-days .today-weekend { position: absolute; top: 20px; bottom: 0; background: var(--tint); }
+.today-days .today-date { position: absolute; top: 0; transform: translateX(-50%); color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.today-days .today-now { left: auto; right: 0; transform: none; padding-right: var(--s2); color: var(--accent); font-weight: 600; }
+.today-lines { position: relative; margin: 0; padding: 22px 0 0; list-style: none; }
+.product .today-lines button.today-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--today-who); align-items: center; width: 100%; min-height: 26px; padding: 0;
+  border-radius: 4px; background: none; color: var(--text); font-weight: 400; text-align: left;
+}
+.product .today-lines button.today-line:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); filter: none; }
+.product .today-lines button.today-line[aria-current] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.today-track { position: relative; display: block; height: 14px; }
+.today-mark { position: absolute; top: 50%; display: block; transform: translate(-50%, -50%); }
+.today-visit { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.today-ring { width: 14px; height: 14px; border: 2px solid var(--text); border-radius: 50%; }
+.today-active { height: 2px; min-width: 2px; background: var(--accent); transform: translateY(-50%); }
+.today-silent { height: 0; border-top: 1px dashed var(--muted); transform: none; }
+.today-key .today-mark { position: static; flex: none; transform: none; }
+.today-key :is(.today-active, .today-silent) { width: 22px; }
+.today-who { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; padding: 0 var(--s2) 0 var(--s3); }
+.today-who b { flex: none; font-weight: 600; }
+.today-who .today-firm { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.today-who :is(.today-deal, .today-quiet) { flex: none; font-variant-numeric: tabular-nums; }
+.today-who .today-quiet { min-width: 4rem; text-align: right; }
+.today-more { margin-top: var(--s2); }
+.today-table { margin-top: var(--s5); }
+.today-table h3 { margin-bottom: var(--s2); font-size: 14px; }
+@media (max-width: 40rem) {
+  .today-tools { align-items: start; }
+  .today-days { right: 0; }
+  .today-days .today-minor { display: none; }
+  .product .today-lines button.today-line { grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 48px; padding: var(--s1) 0; }
+  .today-who { grid-row: 1; padding: 0 var(--s2) 0 0; }
+}
+
+/* The record of a person, the same one in every view. */
+@media (min-width: 60.0625rem) { .product .inspector { max-height: calc(100svh - 5rem); overflow: auto; } }
+.person-close { margin-bottom: var(--s3); }
+.person-line { margin: 0; color: var(--muted); }
+.person-acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0 var(--s2); }
+.person-acts a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-weight: 500; text-decoration: none; }
+.person-acts a:hover { background: var(--tint); }
+.product .person-acts button:disabled { cursor: not-allowed; }
+.person-by { white-space: nowrap; display: flex; align-items: center; gap: var(--s2); }
+.person-by input { flex: 1 1 auto; min-width: 0; }
+.person-note { margin: var(--s2) 0 0; color: var(--muted); font-size: 12px; line-height: 16px; }
+.person-record h3 { margin: var(--s5) 0 var(--s2); font-size: 14px; }
+.person-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.person-list li { overflow-wrap: anywhere; }
+.person-list small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }
+.person-list a, .today-table td a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+
+/* People: the filters above the table, the pages under it. */
+.people-head h2 { margin: 0; font-size: 22px; line-height: 28px; }
+.people-head p { margin: var(--s1) 0 var(--s3); color: var(--muted); }
+.people-tools label { display: flex; align-items: center; gap: var(--s2); }
+.people-tools select { min-width: 0; }
+.people-pages { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); }
+.people-table td a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+#find input { width: 15rem; }
+@media (max-width: 40rem) { #find .search, #find input { width: 100%; } }

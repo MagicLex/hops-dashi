@@ -27,6 +27,7 @@ This file is the one place for names, columns, settings and links. Change it fir
 | `dashi.config.example.json` | the settings, with made-up values | thread: data and scorer |
 | `plugins/umami/` | the change for Umami, as a patch, with its text | thread: plug-ins |
 | `plugins/twenty/` | the Twenty app | thread: plug-ins |
+| `identity/` | the mark, the wordmark, the colours, the pictures and their rules | thread: identity |
 
 ## Settings
 
