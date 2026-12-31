@@ -1,0 +1,62 @@
+/* hops-dashi colours. Accent: clear dashi, a pale gold. Ground and series 1: kombu, the green of the
+   kelp. Series 2: bonito, the rose of the flakes. Each number is the measured WCAG contrast.
+   Text and accent reach 4.5 to 1, chart marks 3 to 1. */
+:root {
+  --bg: #fbfcfa;
+  --tint: #f1f4f0;
+  --line: #dde3dd;
+  --text: #17211e;  /* 16.03 on bg, 14.88 on tint */
+  --muted: #5a6762;  /* 5.74 on bg, 5.33 on tint */
+  --accent: #815b08;  /* 5.94 on bg, 5.51 on tint, 5.19 on accent-soft */
+  --on-accent: #ffffff;  /* 6.11 on accent */
+  --accent-soft: #f5ecd6;
+  --danger: #bd241b;  /* 5.94 on bg, 5.51 on tint */
+  --paper: #ffffff;
+  --paper-text: #17211e;  /* 16.50 on paper */
+  --paper-muted: #5a6762;  /* 5.91 on paper */
+  --paper-line: #dde3dd;
+  --chart-focus: #815b08;  /* 5.94 on bg, 6.11 on paper */
+  --chart-context: #838e88;  /* 3.29 on bg, 3.39 on paper */
+  --chart-series-1: #2a7868;  /* 5.12 on bg, 5.26 on paper */
+  --chart-series-2: #a8505f;  /* 5.13 on bg, 5.27 on paper */
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1614;
+    --tint: #15201d;
+    --line: #263530;
+    --text: #e9ede8;  /* 15.51 on bg, 14.12 on tint */
+    --muted: #9aa8a2;  /* 7.43 on bg, 6.76 on tint */
+    --accent: #e0ac45;  /* 8.88 on bg, 8.08 on tint, 7.45 on accent-soft */
+    --on-accent: #1a1405;  /* 8.86 on accent */
+    --accent-soft: #2b2411;
+    --danger: #ff7a6b;  /* 7.21 on bg, 6.56 on tint */
+    --paper: #1b2824;
+    --paper-text: #e9ede8;  /* 12.89 on paper */
+    --paper-muted: #a3b0aa;  /* 6.79 on paper */
+    --paper-line: #2e3f39;
+    --chart-focus: #e0ac45;  /* 8.88 on bg, 7.38 on paper */
+    --chart-context: #6f7d77;  /* 4.26 on bg, 3.54 on paper */
+    --chart-series-1: #5bb5a2;  /* 7.49 on bg, 6.23 on paper */
+    --chart-series-2: #d98a94;  /* 7.00 on bg, 5.82 on paper */
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1614;
+  --tint: #15201d;
+  --line: #263530;
+  --text: #e9ede8;  /* 15.51 on bg, 14.12 on tint */
+  --muted: #9aa8a2;  /* 7.43 on bg, 6.76 on tint */
+  --accent: #e0ac45;  /* 8.88 on bg, 8.08 on tint, 7.45 on accent-soft */
+  --on-accent: #1a1405;  /* 8.86 on accent */
+  --accent-soft: #2b2411;
+  --danger: #ff7a6b;  /* 7.21 on bg, 6.56 on tint */
+  --paper: #1b2824;
+  --paper-text: #e9ede8;  /* 12.89 on paper */
+  --paper-muted: #a3b0aa;  /* 6.79 on paper */
+  --paper-line: #2e3f39;
+  --chart-focus: #e0ac45;  /* 8.88 on bg, 7.38 on paper */
+  --chart-context: #6f7d77;  /* 4.26 on bg, 3.54 on paper */
+  --chart-series-1: #5bb5a2;  /* 7.49 on bg, 6.23 on paper */
+  --chart-series-2: #d98a94;  /* 7.00 on bg, 5.82 on paper */
+}
