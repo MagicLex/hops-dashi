@@ -1,0 +1,17 @@
+{
+  "prefix": "dashi",
+  "umami": {
+    "data_source": "umami_db",
+    "sites": ["www.example.com", "app.example.com"],
+    "public_url": "https://umami.example.com",
+    "bridge_property": null
+  },
+  "twenty": {
+    "data_source": "twenty_crm",
+    "public_url": "https://crm.example.com",
+    "match_field": "id",
+    "won_stages": ["WON"],
+    "lost_stages": ["LOST"]
+  },
+  "quiet": { "new_within_days": 30, "email_kinds": ["work"] }
+}
