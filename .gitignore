@@ -1,0 +1,22 @@
+# A team's own settings and data never enter the repository
+dashi.config.json
+data/
+*.parquet
+*.csv
+!demo/**/*.csv
+
+# Keys
+.env
+.env.*
+*.pem
+*.key
+
+# Made by tools
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+.cache/
+dist/
+*.log
+.hopsable/
