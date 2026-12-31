@@ -4,6 +4,7 @@ import {
   contractRow,
   FakeHopsDashi,
   personId,
+  toAfter,
   TOKEN,
 } from 'src/sync/__tests__/fake-hops-dashi';
 import { FakeStore, FakeTwenty } from 'src/sync/__tests__/fake-twenty';
@@ -156,7 +157,7 @@ describe('syncScores', () => {
     dashi.rows = rows(4);
     dashi.pageSize = 2;
     dashi.intercept = (_, url) =>
-      url.searchParams.has('cursor') ? { status: 500 } : undefined;
+      url.searchParams.has('after') ? { status: 500 } : undefined;
 
     await expect(run(twenty)).rejects.toThrow('Page 2');
     // One request for page 1, then page 2 and its two retries.
@@ -286,25 +287,21 @@ describe('syncScores', () => {
     });
   });
 
-  it.each([
-    [
-      'a path',
-      (position: number) =>
-        `/api/plugin/scores?since=1970-01-01T00:00:00Z&cursor=${position}`,
-    ],
-    [
-      'a full address',
-      (position: number, url: URL) =>
-        `${url.origin}/api/plugin/scores?since=1970-01-01T00:00:00Z&cursor=${position}`,
-    ],
-  ])('should follow a next page given as %s', async (_, toNext) => {
-    const twenty = new FakeTwenty(3);
-
-    dashi.rows = rows(3);
+  it('should send next back as after, beside the same since', async () => {
+    dashi.rows = rows(5);
     dashi.pageSize = 2;
-    dashi.toNext = toNext;
 
-    await expect(run(twenty)).resolves.toMatchObject({ pages: 2, updated: 3 });
+    await expect(run(new FakeTwenty(5))).resolves.toMatchObject({
+      pages: 3,
+      updated: 5,
+    });
+    expect(
+      dashi.requests.map(({ url }) => Object.fromEntries(url.searchParams)),
+    ).toEqual([
+      { since: '1970-01-01T00:00:00.000Z' },
+      { since: '1970-01-01T00:00:00.000Z', after: toAfter(2) },
+      { since: '1970-01-01T00:00:00.000Z', after: toAfter(4) },
+    ]);
   });
 
   it('should never send the token to another host', async () => {
@@ -316,7 +313,7 @@ describe('syncScores', () => {
       dashi.rows = rows(2);
       dashi.pageSize = 1;
       dashi.toNext = () => `${stranger.address}/api/plugin/scores`;
-      await expect(run(new FakeTwenty(2))).rejects.toThrow('another host');
+      await expect(run(new FakeTwenty(2))).rejects.toThrow('twice');
 
       dashi.intercept = () => ({
         status: 302,
@@ -332,7 +329,7 @@ describe('syncScores', () => {
   it('should stop when the same next page is named again', async () => {
     dashi.rows = rows(3);
     dashi.pageSize = 1;
-    dashi.toNext = () => '1';
+    dashi.toNext = () => toAfter(1);
 
     await expect(run(new FakeTwenty(3))).rejects.toThrow('twice');
   });

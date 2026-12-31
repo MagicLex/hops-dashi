@@ -23,37 +23,22 @@ export class ScoresError extends Error {
   }
 }
 
-// `next` may be a cursor, a path or a full address. The token goes along with
-// the request, so an address on another host is refused.
+// `next` goes back as `after`, beside the same `since`. It is never opened as an
+// address, so the token only ever goes to the host in the settings.
 export const buildPageUrl = (
   address: string,
   since: string,
   next: string | null,
 ): string => {
-  const firstPage = new URL(`${address}/api/plugin/scores`);
+  const url = new URL(`${address}/api/plugin/scores`);
 
-  firstPage.searchParams.set('since', since);
+  url.searchParams.set('since', since);
 
-  if (next === null) {
-    return firstPage.toString();
+  if (next !== null) {
+    url.searchParams.set('after', next);
   }
 
-  if (/^(https?:\/\/|[/?])/i.test(next)) {
-    const nextPage = new URL(next, firstPage);
-
-    if (nextPage.origin !== firstPage.origin) {
-      throw new ScoresError(
-        'bad_answer',
-        'hops-dashi named a next page on another host, which was not opened.',
-      );
-    }
-
-    return nextPage.toString();
-  }
-
-  firstPage.searchParams.set('cursor', next);
-
-  return firstPage.toString();
+  return url.toString();
 };
 
 const requestPage = async (url: string, token: string): Promise<ScorePage> => {

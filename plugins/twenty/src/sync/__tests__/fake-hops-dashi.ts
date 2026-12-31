@@ -35,6 +35,13 @@ export const contractRow = (
   ...changes,
 });
 
+// hops-dashi's own `next` is base64url too, and says nothing to the reader.
+export const toAfter = (position: number): string =>
+  Buffer.from(String(position)).toString('base64url');
+
+const fromAfter = (after: string | null): number =>
+  after === null ? 0 : Number(Buffer.from(after, 'base64url').toString()) || 0;
+
 // A local server that answers GET /api/plugin/scores as docs/contract.md says.
 export class FakeHopsDashi {
   rows: unknown[] = [];
@@ -48,8 +55,7 @@ export class FakeHopsDashi {
   ) =>
     | { status: number; headers?: Record<string, string>; body?: unknown }
     | undefined = () => undefined;
-  toNext: (position: number, url: URL) => unknown = (position) =>
-    String(position);
+  toNext: (position: number) => unknown = toAfter;
 
   private server: Server | null = null;
 
@@ -94,14 +100,14 @@ export class FakeHopsDashi {
       const rows = this.rows.filter((row) => {
         const time = Date.parse((row as ContractRow | null)?.scored_at ?? '');
 
-        return Number.isNaN(time) || time >= since;
+        return Number.isNaN(time) || time > since;
       });
-      const start = Number(url.searchParams.get('cursor') ?? 0);
+      const start = fromAfter(url.searchParams.get('after'));
       const end = start + this.pageSize;
 
       return send(200, {
         rows: rows.slice(start, end),
-        next: end < rows.length ? this.toNext(end, url) : null,
+        next: end < rows.length ? this.toNext(end) : null,
       });
     });
 
