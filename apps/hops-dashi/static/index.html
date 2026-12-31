@@ -95,7 +95,7 @@
           </div>
           <div class="table-wrap people-table">
             <table>
-              <thead><tr><th>Contact</th><th>Company</th><th>Last seen</th><th class="num">Visits, 30 days</th><th class="num">30 days before</th><th class="num">Open deal</th><th class="num">Won deals</th><th>Job title</th><th>E-mail</th><th>First came from</th><th>Contact since</th><th class="num">Employees</th><th>Country</th></tr></thead>
+              <thead><tr><th>Contact</th><th>Company</th><th>Last seen</th><th class="num">30-day visits</th><th class="num">Before that</th><th class="num">Open deal</th><th class="num">Won deals</th><th>Job title</th><th>E-mail</th><th>First came from</th><th>Contact since</th><th class="num">Employees</th><th>Country</th></tr></thead>
               <tbody id="people-rows"></tbody>
             </table>
           </div>
@@ -108,14 +108,66 @@
       </div>
     </div>
     <div class="view" data-view="traffic" hidden>
-      <section data-open-part="Traffic">
-        <h2>Traffic</h2>
-      </section>
+      <div class="workbench">
+        <section>
+          <div class="traffic-head">
+            <h2 id="traffic-title">Traffic</h2>
+            <p id="traffic-why"></p>
+          </div>
+          <div class="today-tools">
+            <div class="traffic-tools">
+              <label>Site <select id="traffic-site"></select></label>
+              <label>Time <select id="traffic-days"><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label>
+            </div>
+            <ul class="today-key traffic-key">
+              <li><span class="traffic-all"></span>New visitors in a week</li>
+              <li><i></i><span id="traffic-dot">One of them who is a contact in Twenty</span></li>
+            </ul>
+          </div>
+          <div class="traffic-weeks" id="traffic-weeks"></div>
+          <div class="traffic-table">
+            <h3 id="traffic-table-title"></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Source</th><th class="num">Visitors</th><th class="num">Before</th><th class="num">Known</th><th class="num">Known before</th><th class="num">Share known</th><th class="num">Share before</th><th class="num">Won deals</th><th class="num">Won amount</th></tr></thead>
+                <tbody id="traffic-rows"></tbody>
+              </table>
+            </div>
+            <p class="source">Won deals are those closed in this time, on any site, by the source of the person's first visit.</p>
+          </div>
+        </section>
+        <aside class="inspector" id="traffic-record" aria-label="Source" hidden></aside>
+      </div>
     </div>
     <div class="view" data-view="score" hidden>
-      <section data-open-part="Score">
-        <h2>Score</h2>
-      </section>
+      <div class="workbench">
+        <section>
+          <div class="score-head">
+            <h2 id="score-title">Score</h2>
+            <p id="score-why"></p>
+          </div>
+          <div class="score-test" id="score-test"></div>
+          <div class="score-part" id="score-people-part" hidden>
+            <h3 id="score-people-title"></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Contact</th><th>Company</th><th class="num">Chance</th><th>First reason</th><th>Second reason</th><th>Job title</th><th>E-mail</th><th>Contact since</th></tr></thead>
+                <tbody id="score-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="score-part" id="score-runs-part" hidden>
+            <h3 id="score-runs-title"></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Run</th><th>State</th><th>Right in its best fifth</th><th>Plain rule</th><th>Puts the right one first</th><th>Learned from</th><th>Tested on</th><th>Question</th><th>Model</th></tr></thead>
+                <tbody id="score-runs"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <aside class="inspector" id="score-record" aria-label="Contact" hidden></aside>
+      </div>
     </div>
   </main>
   <footer class="foot"><span class="made">Made in Hopsable</span></footer>

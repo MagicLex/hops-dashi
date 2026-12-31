@@ -186,7 +186,7 @@ An ID that nobody has shows "No contact for this visitor yet".
 
 ## For the plug-ins
 
-`GET /api/plugin/scores?since=<ISO time>` with `Authorization: Bearer <token>`, at most 500 rows a page, `next` is null on the last page:
+`GET /api/plugin/scores?since=<ISO time>` with `Authorization: Bearer <token>`, at most 500 rows a page, oldest score first. `next` is null on the last page; else it is sent back as `after`, beside the same `since`:
 
 ```json
 {

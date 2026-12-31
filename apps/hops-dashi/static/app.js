@@ -375,6 +375,24 @@ function takeMarks(answer) {
   for (const draw of onMarks) draw();
 }
 
+// What a score is about, in words. A score always comes with how often its kind was right (docs/contract.md).
+const RECIPES = {
+  deal_won: { question: "Will this open deal be won?", right: "won", rows: "deals" },
+  account_returns: { question: "Will this new account come back between day 2 and day 15?", right: "came back", rows: "accounts" },
+};
+const recipeOf = (name) => RECIPES[name] ?? { question: plainWords(name), right: "were right", rows: "rows" };
+const stateWords = (state) => ({ live: "Live", trial: "On trial", too_few: "Too few cases" })[state] ?? plainWords(state);
+const percent = (share) => new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 }).format(share);
+const hitWords = (run) => `Of the ${format(run.top_rows)} ${recipeOf(run.recipe).rows} it put on top in its test, ${format(run.top_hits)} ${recipeOf(run.recipe).right}. The plain rule found ${format(run.baseline_hits)}: ${run.baseline_name}.`;
+function reasonsOf(text) {
+  try { const reasons = JSON.parse(text ?? "[]"); return Array.isArray(reasons) ? reasons.slice(0, 3) : []; } catch { return []; }
+}
+function reasonList(text) {
+  const ul = el("ul", "person-list");
+  ul.append(...reasonsOf(text).map((reason) => { const li = el("li", "", reason.text); li.append(el("small", "", `${reason.effect < 0 ? "Lowers" : "Raises"} it by ${Math.abs(reason.effect * 100).toFixed(0)} points`)); return li; }));
+  return ul;
+}
+
 // The record of a person, by Twenty's ID, or by a visitor of Umami as "?umami=...&session=...". `place` is an aside of a .workbench; `extra` gives the actions of the view it stands in, once `ready`.
 function showPerson(place, id, { back, extra, ready } = {}) {
   place.hidden = !id;
@@ -392,7 +410,7 @@ function showPerson(place, id, { back, extra, ready } = {}) {
   });
 }
 
-function drawPerson(box, { person, links, touches, deals, colleagues }, { example }, extra) {
+function drawPerson(box, { person, scores, links, touches, deals, colleagues }, { example }, extra) {
   const list = (items) => { const ul = el("ul", "person-list"); ul.append(...items); return ul; };
   const item = (main, small) => { const li = el("li"); li.append(main, el("small", "", small)); return li; };
   const facts = (pairs) => {
@@ -415,6 +433,7 @@ function drawPerson(box, { person, links, touches, deals, colleagues }, { exampl
   const work = [person.job_title, person.company_name].filter(Boolean).join(", ");
   box.replaceChildren(el("h2", "", nameOf(person)), el("p", "person-line", work || "No company in Twenty"), ...(extra ? [extra(person)] : []), acts,
     ...(example ? [el("p", "person-note", "Example data: there is no Twenty or Umami behind these two buttons.")] : []),
+    ...scores.flatMap((score) => [el("h3", "", recipeOf(score.recipe).question), el("p", "", `${percent(score.score)}, ${stateWords(score.state).toLowerCase()}`), el("p", "person-note", hitWords(score)), reasonList(score.reasons)]),
     el("h3", "", "In Twenty"),
     facts([["Contact since", longTime(person.created_at)], ["Came in by", person.source], ["E-mail", `${KINDS[person.email_kind] ?? person.email_kind} address`], ["Employees", format(person.company_employees)], ["Country", countryName(person.country)]]),
     el("h3", "", "Deals"),
@@ -649,7 +668,7 @@ function loadPeople() {
     const body = peopleAt("rows");
     rowsTable(body, rows, [
       (p) => { const a = el("a", "", nameOf(p)); a.href = `#people/${encodeURIComponent(p.person_id)}`; return a; },
-      "company_name", (p) => (p.last_seen ? shortDay(p.last_seen) : "Never"), "visits_now", "visits_before", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), "won_deals", "job_title",
+      "company_name", (p) => (p.last_seen ? inUtc(p.last_seen, { day: "numeric", month: "short", year: "numeric" }) : "Never"), "visits_now", "visits_before", (p) => (p.open_deals ? money(p.open_amount, p.currency) : ""), "won_deals", "job_title",
       (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => p.came_from ?? "", (p) => inUtc(p.created_at, { day: "numeric", month: "short", year: "numeric" }), ["company_employees", "number"], (p) => countryName(p.country),
     ], { empty: "Nobody matches these filters" });
     rows.forEach((person, i) => {
@@ -717,3 +736,214 @@ onView("people", (id) => {
     dispatchEvent(new HashChangeEvent("hashchange"));
   }
 }
+
+// ---- Traffic ----
+const trafficAt = (id) => document.getElementById(`traffic-${id}`);
+const sourceName = (source) => (source === "direct" ? "Direct" : source === "internal" ? "Your own site" : source);
+const onePlace = (part, whole) => (whole ? new Intl.NumberFormat(undefined, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(part / whole) : "");
+const TRAFFIC_ENOUGH = 100; // visitors a source needs before its share is named in the heading
+const TRAFFIC_ROWS = 8;
+const TRAFFIC_DOTS = 6; // that stand on each other in one week
+let traffic = null;
+let trafficOpen = "";
+
+function trafficRow(row, weeks, { top, each }) {
+  const line = el("button", "traffic-row");
+  line.type = "button";
+  if (row.source === trafficOpen) line.setAttribute("aria-current", "true");
+  line.setAttribute("aria-label", `${sourceName(row.source)}: ${plural(row.visitors, "visitor")} in ${traffic.days} days, ${format(row.known)} known`);
+  const cells = el("span", "traffic-cells");
+  cells.style.gridTemplateColumns = `repeat(${weeks}, minmax(0, 1fr))`;
+  for (let back = weeks - 1; back >= 0; back -= 1) {
+    const it = traffic.weeks.find((week) => week.source === row.source && week.week === back);
+    const cell = el("span", "traffic-week");
+    if (it?.visitors) {
+      cell.title = `${shortDay(Date.parse(traffic.now) - (back * 7 + 6) * DAY)} to ${shortDay(Date.parse(traffic.now) - back * 7 * DAY)}: ${plural(it.visitors, "visitor")}, ${format(it.known)} known`;
+      const all = el("span", "traffic-all");
+      all.style.height = `${Math.min(1, it.visitors / top) * 100}%`;
+      const known = el("span", "traffic-known");
+      known.append(...Array.from({ length: Math.ceil(it.known / each) }, () => el("i")));
+      cell.append(all, known);
+      if (it.visitors > top) cell.append(el("span", "traffic-over", format(it.visitors)));
+    }
+    cells.append(cell);
+  }
+  const who = el("span", "traffic-who");
+  who.append(el("b", "", sourceName(row.source)), el("span", "", `${onePlace(row.known, row.visitors) || "none"} known`), el("span", "", plural(row.visitors, "visitor")));
+  line.append(cells, who);
+  line.onclick = () => go("traffic", row.source);
+  const li = el("li");
+  li.append(line);
+  return li;
+}
+
+function drawTraffic() {
+  if (!traffic) return;
+  const { rows, days, compared, now } = traffic;
+  const all = rows.reduce((sum, row) => ({ visitors: sum.visitors + row.visitors, known: sum.known + row.known, visitors_before: sum.visitors_before + row.visitors_before, known_before: sum.known_before + row.known_before }), { visitors: 0, known: 0, visitors_before: 0, known_before: 0 });
+  const best = rows.filter((row) => row.visitors >= TRAFFIC_ENOUGH && row.source !== "internal").sort((a, b) => b.known / b.visitors - a.known / a.visitors)[0];
+  trafficAt("title").textContent = `${format(all.known)} of ${format(all.visitors)} new visitors are people you know`;
+  trafficAt("why").replaceChildren(`${onePlace(all.known, all.visitors) || "None"} in ${days} days, `, compared ? `${onePlace(all.known_before, all.visitors_before) || "none"} in the ${days} before.` : "and no full period before to hold it against.",
+    ...(best?.known ? [" ", el("b", "", `${sourceName(best.source)} has the largest share: ${format(best.known)} of ${format(best.visitors)} (${onePlace(best.known, best.visitors)}).`), ` Sources under ${TRAFFIC_ENOUGH} visitors left out.`] : []));
+
+  const weeks = Math.min(traffic.week_count, todayPhone.matches ? 13 : 26);
+  const drawn = rows.filter((row) => row.visitors).slice(0, TRAFFIC_ROWS);
+  const inSight = traffic.weeks.filter((week) => week.week < weeks && drawn.some((row) => row.source === week.source));
+  // A week that is more than twice every other one would flatten the rest: it is cut, and its number stands on it.
+  const sizes = inSight.map((week) => week.visitors).sort((a, b) => b - a);
+  while (sizes.length > 1 && sizes[0] > 2 * sizes[1]) sizes.shift();
+  const each = Math.max(1, Math.ceil(Math.max(0, ...inSight.map((week) => week.known)) / TRAFFIC_DOTS));
+  const scale = { top: sizes[0] ?? 1, each };
+  trafficAt("dot").textContent = each === 1 ? "One of them who is a contact in Twenty" : `Up to ${each} of them who are contacts in Twenty`;
+  const dates = el("div", "traffic-dates");
+  for (let back = 4; back < weeks - 1; back += 4) {
+    const date = el("span", "today-date", shortDay(Date.parse(now) - back * 7 * DAY));
+    date.style.left = `${(weeks - back - 0.5) / weeks * 100}%`;
+    dates.append(date);
+  }
+  dates.append(el("span", "today-date today-now", "Today"));
+  const list = el("ul", "traffic-rows");
+  list.append(...drawn.map((row) => trafficRow(row, weeks, scale)));
+  trafficAt("weeks").replaceChildren(...(drawn.length ? [dates, list] : [el("p", "empty", "No visitors in this time")]));
+
+  trafficAt("table-title").textContent = `${plural(rows.length, "source")}, most visitors first`;
+  const body = trafficAt("rows");
+  const before = (value) => (compared ? value : "");
+  rowsTable(body, rows, [
+    (r) => { const a = el("a", "", sourceName(r.source)); a.href = `#traffic/${encodeURIComponent(r.source)}`; return a; },
+    "visitors", (r) => before(r.visitors_before), "known", (r) => before(r.known_before), (r) => onePlace(r.known, r.visitors), (r) => before(onePlace(r.known_before, r.visitors_before)), "won_deals", (r) => (r.won_deals ? money(r.won_amount, r.currency) : ""),
+  ], { empty: "No visitors in this time" });
+  rows.forEach((source, i) => {
+    const row = body.rows[i];
+    for (const at of [2, 4, 5, 6, 8]) row.cells[at].classList.add("num");
+    row.classList.add("clickable");
+    row.setAttribute("aria-selected", String(source.source === trafficOpen));
+    row.onclick = (event) => { if (!event.target.closest("a")) go("traffic", source.source); };
+  });
+}
+
+function loadTraffic() {
+  const asked = new URLSearchParams({ days: trafficAt("days").value, site: trafficAt("site").value });
+  return load(trafficAt("weeks"), async () => {
+    traffic = await getJSON(`api/traffic?${asked}`);
+    trafficAt("site").replaceChildren(...traffic.sites.map((site) => new Option(site, site, false, site === traffic.site)));
+    drawTraffic();
+    showSource();
+  }, 6);
+}
+
+// A source beside the list: its figures and the newest people who first came from it.
+function showSource() {
+  const place = trafficAt("record");
+  place.hidden = !trafficOpen;
+  if (!trafficOpen || !traffic) return place.replaceChildren();
+  const close = el("button", "secondary person-close", "Back to the list");
+  close.type = "button";
+  close.onclick = () => go("traffic");
+  const source = trafficOpen;
+  const row = traffic.rows.find((it) => it.source === source);
+  const facts = el("dl", "props");
+  const fact = (label, value) => facts.append(el("dt", "", label), el("dd", "num", value));
+  if (row) {
+    fact("Visitors", `${format(row.visitors)}${traffic.compared ? `, ${format(row.visitors_before)} before` : ""}`);
+    fact("Known", `${format(row.known)}${traffic.compared ? `, ${format(row.known_before)} before` : ""}`);
+    fact("Won deals", row.won_deals ? `${format(row.won_deals)}, ${money(row.won_amount, row.currency)}` : "0");
+  }
+  const people = el("div", "person-record");
+  place.replaceChildren(close, el("h2", "", sourceName(source)), el("p", "person-line", row ? `${traffic.site}, last ${traffic.days} days` : `No visitor on ${traffic.site} in this time`), facts, people);
+  load(people, async () => {
+    const found = await getJSON(`api/source?source=${encodeURIComponent(source)}`);
+    const list = el("ul", "person-list");
+    list.append(...found.map((person) => {
+      const li = el("li");
+      const link = el("a", "", nameOf(person));
+      link.href = `#people/${encodeURIComponent(person.person_id)}`;
+      li.append(link, el("small", "", `${person.company_name ? `${person.company_name}, ` : ""}first seen ${shortDay(person.first_seen)}`));
+      return li;
+    }));
+    people.replaceChildren(el("h3", "", found.length ? `First came from here: ${format(found[0].total)} people, the newest ${found.length}` : "No contact first came from here"), list);
+  });
+}
+
+for (const name of ["site", "days"]) trafficAt(name).addEventListener("change", loadTraffic);
+todayPhone.addEventListener("change", drawTraffic);
+onView("traffic", (source) => {
+  const changed = source !== trafficOpen;
+  trafficOpen = source;
+  if (!traffic) return loadTraffic();
+  if (!changed) return;
+  drawTraffic();
+  showSource();
+});
+
+// ---- Score ----
+const scoreAt = (id) => document.getElementById(`score-${id}`);
+const SCORE_MARKS = 100;
+let scoreBoard = null;
+let scoreOpen = "";
+
+function scoreTry(title, small, hits, run, plain) {
+  const each = Math.max(1, Math.ceil(run.top_rows / SCORE_MARKS));
+  const row = el("div", plain ? "score-try is-plain" : "score-try");
+  const name = el("div");
+  name.append(el("b", "", title), el("small", "", each > 1 ? `${small} One mark is ${each} ${recipeOf(run.recipe).rows}.` : small));
+  const marks = el("div", "score-marks");
+  marks.setAttribute("aria-hidden", "true");
+  marks.append(...Array.from({ length: Math.ceil(run.top_rows / each) }, (_, i) => el("i", i < Math.round(hits / each) ? "is-right" : "")));
+  row.append(name, marks, el("strong", "", `${format(hits)} of ${format(run.top_rows)}`));
+  return row;
+}
+
+function drawScore() {
+  const { runs, people } = scoreBoard;
+  const run = runs[0];
+  for (const id of ["people-part", "runs-part"]) scoreAt(id).hidden = !run;
+  if (!run) {
+    scoreAt("title").textContent = "No score yet";
+    scoreAt("why").textContent = "Until the scorer has run, Today lists contacts by a plain rule: a new contact who was seen on day one and not since.";
+    return scoreAt("test").replaceChildren();
+  }
+  const recipe = recipeOf(run.recipe);
+  scoreAt("title").textContent = recipe.question;
+  scoreAt("why").replaceChildren(el("b", "", `${stateWords(run.state)}.`), ` ${run.note ?? ""}`);
+  const tested = run.state !== "too_few" && run.top_rows;
+  scoreAt("test").replaceChildren(...(tested ? [
+    scoreTry("The score's best fifth", `Of ${format(run.test_rows)} ${recipe.rows} it had not seen, these came out on top.`, run.top_hits, run),
+    scoreTry("The plain rule", `${plainWords(run.baseline_name)}, as many ${recipe.rows}.`, run.baseline_hits, run, true),
+    scoreTry("Picked blindly", `${format(run.test_positive)} of all ${format(run.test_rows)} ${recipe.right}, so about this many.`, Math.round(run.top_rows * run.test_positive / run.test_rows), run, true),
+  ] : []));
+
+  scoreAt("people-part").hidden = !people.length;
+  scoreAt("people-title").textContent = people.length ? `${format(people[0].total)} scored${people[0].total > people.length ? `, the highest ${people.length}` : ""}${run.state === "trial" ? ". On trial, so it does not order Today" : ""}` : "";
+  const body = scoreAt("rows");
+  rowsTable(body, people, [
+    (p) => { const a = el("a", "", nameOf(p)); a.href = `#score/${encodeURIComponent(p.person_id)}`; return a; },
+    "company_name", (p) => percent(p.score), (p) => reasonsOf(p.reasons)[0]?.text ?? "", (p) => reasonsOf(p.reasons)[1]?.text ?? "", "job_title", (p) => plainWords(KINDS[p.email_kind] ?? p.email_kind), (p) => shortDay(p.created_at),
+  ]);
+  people.forEach((person, i) => {
+    const row = body.rows[i];
+    row.cells[2].classList.add("num");
+    row.classList.add("clickable");
+    row.setAttribute("aria-selected", String(person.person_id === scoreOpen));
+    row.onclick = (event) => { if (!event.target.closest("a")) go("score", person.person_id); };
+  });
+
+  scoreAt("runs-title").textContent = `${plural(runs.length, "run")}, newest first`;
+  const of = (hits, all) => (all ? `${format(hits)} of ${format(all)}` : "");
+  rowsTable(scoreAt("runs"), runs, [
+    (r) => longTime(r.scored_at), (r) => stateWords(r.state), (r) => of(r.top_hits, r.top_rows), (r) => of(r.baseline_hits, r.top_rows),
+    (r) => (r.auc === null ? "" : `${percent(r.auc)} (${percent(r.auc_low)} to ${percent(r.auc_high)})`), (r) => of(r.train_positive, r.train_rows), (r) => of(r.test_positive, r.test_rows),
+    (r) => recipeOf(r.recipe).question, (r) => (r.model_version ? `${r.model_name}, version ${r.model_version}` : ""),
+  ]);
+}
+
+onView("score", (id) => {
+  const changed = id !== scoreOpen;
+  scoreOpen = id;
+  if (scoreBoard) drawScore();
+  else load(scoreAt("test"), async () => {
+    scoreBoard = await getJSON("api/score");
+    drawScore();
+  }, 5);
+  if (changed) showPerson(scoreAt("record"), id, { back: () => go("score") });
+});

@@ -431,7 +431,15 @@ def own_sql(text, values=None):
         return done
 
 
-OPERATIONS = {"rows": rows, "online": online, "follow": follow, "unfollow": unfollow, "vector": vector, "predict": predict, "chat": chat, "own_table": own_table, "own_sql": own_sql}
+def plugin_token():
+    """The token that the add-ons send, from the project secret dashi_plugin_token, or None when nobody made it."""
+    api = hopsworks.get_secrets_api()
+    if not any(secret.name == "dashi_plugin_token" for secret in api.get_secrets()):
+        return None
+    return api.get("dashi_plugin_token") or None
+
+
+OPERATIONS = {"rows": rows, "online": online, "follow": follow, "unfollow": unfollow, "vector": vector, "predict": predict, "chat": chat, "own_table": own_table, "own_sql": own_sql, "plugin_token": plugin_token}
 
 
 def _send(message):

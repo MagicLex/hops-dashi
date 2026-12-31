@@ -23,7 +23,7 @@ import { execFile, spawn } from "node:child_process";
 import { open, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { Agent, request as httpsRequest } from "node:https";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { extname, join, normalize, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { pipeline } from "node:stream/promises";
@@ -578,13 +578,14 @@ async function personRecord(p) {
     WHERE p.person_id = ? OR p.match_id = ? OR p.person_id IN (SELECT person_id FROM ${T.links} WHERE session_id = ?) LIMIT 1`,
   [p.get("person") || null, p.get("umami") || null, p.get("session") || null]);
   if (!person) return { person: null };
-  const [links, touches, deals, colleagues] = await Promise.all([
+  const [scores, links, touches, deals, colleagues] = await Promise.all([
+    personScores(person.person_id),
     query(`SELECT session_id, site, how, ${iso("first_seen")} AS first_seen, ${iso("last_seen")} AS last_seen, umami_url FROM ${T.links} WHERE person_id = ? ORDER BY last_seen DESC LIMIT 20`, [person.person_id]),
     query(`SELECT visit_id, ${iso("t.at")} AS at, t.site, t.kind, t.name, t.path, t.source FROM ${T.touches} t WHERE t.person_id = ? ORDER BY t.at DESC LIMIT 200`, [person.person_id]),
     query(`SELECT deal_id, name, stage, amount, currency, ${iso("created_at")} AS created_at, ${iso("closed_at")} AS closed_at, won FROM ${T.deals} WHERE person_id = ? ORDER BY created_at DESC LIMIT 20`, [person.person_id]),
     person.company_name ? query(`SELECT p.person_id, p.name, p.job_title FROM ${T.people} p WHERE p.company_name = ? AND p.person_id <> ? ORDER BY p.created_at DESC LIMIT 10`, [person.company_name, person.person_id]) : [],
   ]);
-  return { person, links, touches, deals, colleagues };
+  return { person, scores, links, touches, deals, colleagues };
 }
 
 // Everybody with their visits of the last 30 days beside the 30 before, a page at a time. The page sends words out of these lists, never SQL.
@@ -630,6 +631,55 @@ function peopleList(p, limit = PEOPLE_PAGE) {
 }
 const KIND_WORDS = { work: 1, free: 1, study: 1, none: 1 };
 
+// Where visitors come from: each source with the last `days` beside as many before, and its weeks for the drawing. A person's deals count for the source of their first visit.
+const TRAFFIC_WEEKS = 26;
+const TRAFFIC = `t AS (
+    SELECT r.site, r.source, r.visitors, r.known, date_diff('day', CAST(r.day AS date), CAST(n.now_at AS date)) AS ago FROM ${T.traffic} r CROSS JOIN ${NOW} n
+  )`;
+const FIRST_SOURCE = `f AS (SELECT person_id, min_by(source, at) AS source, min(at) AS first_at FROM ${T.touches} GROUP BY 1)`;
+
+async function trafficBySource(p) {
+  const days = p.get("days") === "90" ? 90 : 30;
+  const sites = await query(`WITH ${TRAFFIC} SELECT site, sum(visitors) AS visitors, max(ago) AS oldest FROM t GROUP BY 1 ORDER BY 2 DESC LIMIT 50`);
+  const site = sites.find((it) => it.site === p.get("site")) ?? sites[0];
+  if (!site) return { sites: [], site: null, days, rows: [], weeks: [], compared: false };
+  const [rows, weeks, [{ now }]] = await Promise.all([
+    query(`WITH ${TRAFFIC}, ${FIRST_SOURCE}, v AS (
+        SELECT source, sum(IF(ago < ?, visitors, 0)) AS visitors, sum(IF(ago < ?, known, 0)) AS known, sum(IF(ago >= ?, visitors, 0)) AS visitors_before, sum(IF(ago >= ?, known, 0)) AS known_before
+        FROM t WHERE site = ? AND ago BETWEEN 0 AND ? GROUP BY 1
+      ), w AS (
+        SELECT f.source, count(*) AS won_deals, sum(d.amount) AS won_amount, min(d.currency) AS currency
+        FROM ${T.deals} d JOIN f ON f.person_id = d.person_id CROSS JOIN ${NOW} n WHERE d.won AND d.closed_at >= date_add('day', -?, n.now_at) GROUP BY 1
+      )
+      SELECT v.*, coalesce(w.won_deals, 0) AS won_deals, w.won_amount, w.currency FROM v LEFT JOIN w ON w.source = v.source ORDER BY v.visitors DESC, v.source LIMIT 200`,
+    [days, days, days, days, site.site, days * 2 - 1, days]),
+    query(`WITH ${TRAFFIC} SELECT source, ago / 7 AS week, sum(visitors) AS visitors, sum(known) AS known FROM t WHERE site = ? AND ago BETWEEN 0 AND ? GROUP BY 1, 2`, [site.site, TRAFFIC_WEEKS * 7 - 1]),
+    synced(),
+  ]);
+  return { now, sites: sites.map((it) => it.site), site: site.site, days, compared: site.oldest >= days * 2 - 1, rows, weeks, week_count: Math.min(TRAFFIC_WEEKS, Math.floor(site.oldest / 7) + 1) };
+}
+
+// The newest people whose first visit came from one source.
+function sourcePeople(p) {
+  return query(`WITH ${FIRST_SOURCE} SELECT p.person_id, p.name, p.company_name, ${iso("f.first_at")} AS first_seen, count(*) OVER () AS total
+    FROM f JOIN ${T.people} p ON p.person_id = f.person_id WHERE f.source = ? ORDER BY f.first_at DESC LIMIT 10`, [p.get("source") ?? ""]);
+}
+
+// Every scoring run, and the people that the newest one scored. No run yet reads as none.
+const RUN = `r.run_id, r.recipe, r.model_name, r.model_version, ${iso("r.scored_at")} AS scored_at, r.state, r.train_rows, r.train_positive, r.test_rows, r.test_positive, r.auc, r.auc_low, r.auc_high, r.top_rows, r.top_hits, r.baseline_name, r.baseline_hits, r.note`;
+
+async function scoreBoard() {
+  const runs = await query(`SELECT ${RUN} FROM ${T.score_runs} r ORDER BY r.scored_at DESC, r.run_id LIMIT 100`, [], { missingOk: true });
+  const people = runs.length && runs[0].state !== "too_few" ? await query(`
+    SELECT s.person_id, p.name, p.company_name, p.job_title, p.email_kind, ${iso("p.created_at")} AS created_at, s.score, s.reasons, count(*) OVER () AS total
+    FROM ${T.scores} s JOIN ${T.people} p ON p.person_id = s.person_id WHERE s.recipe = ? ORDER BY s.score DESC, s.person_id LIMIT 100`, [runs[0].recipe], { missingOk: true }) : [];
+  return { runs, people };
+}
+
+function personScores(person) {
+  return query(`SELECT s.score, s.reasons, ${RUN} FROM ${T.scores} s JOIN ${T.score_runs} r ON r.run_id = s.run_id WHERE s.person_id = ? ORDER BY r.scored_at DESC LIMIT 5`, [person], { missingOk: true });
+}
+
 // What a person of the team marked: every mark stays, and the newest one of a contact counts.
 const LATER_DAYS = 3;
 const marksTable = () => ownTable("contact_marks", "id BIGINT AUTO_INCREMENT PRIMARY KEY, prefix VARCHAR(40) NOT NULL, person_id VARCHAR(64) NOT NULL, state VARCHAR(8) NOT NULL, back_on DATE NULL, marked_by VARCHAR(80) NOT NULL, marked_at DATETIME NOT NULL, KEY by_person (prefix, person_id)");
@@ -672,6 +722,40 @@ async function contactMarks(p, request) {
   return { marks: rows, later_days: LATER_DAYS };
 }
 
+// The scores for the add-ons (docs/contract.md, For the plug-ins): closed with 404 until the project has a token, 401 for a wrong one.
+const PLUGIN_PAGE = 500;
+const TOKEN_KEPT_MS = 60_000;
+let pluginToken = { until: 0, value: null };
+const digest = (text) => createHash("sha256").update(text).digest();
+
+async function pluginScores(p, request) {
+  if (pluginToken.until < Date.now()) pluginToken = { until: Date.now() + TOKEN_KEPT_MS, value: await sdkCall("plugin_token", {}, "The scores are not ready yet.") };
+  if (!pluginToken.value) throw refusal(404, "Not found.");
+  const sent = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
+  if (!timingSafeEqual(digest(sent), digest(pluginToken.value))) throw refusal(401, "Wrong token.");
+  const since = new Date(p.get("since") || 0);
+  if (Number.isNaN(since.getTime())) throw refusal(400, "since is not a time.");
+  const where = ["s.scored_at > ?"];
+  const values = [since];
+  if (p.get("after")) {
+    const [at, person, recipe] = Buffer.from(p.get("after"), "base64url").toString().split("|");
+    if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d{1,6})?$/.test(at) || !recipe) throw refusal(400, "after is not from this route.");
+    where.push("(s.scored_at > CAST(? AS timestamp(6)) OR (s.scored_at = CAST(? AS timestamp(6)) AND (s.person_id > ? OR (s.person_id = ? AND s.recipe > ?))))");
+    values.push(at, at, person, person, recipe);
+  }
+  const found = await query(`
+    WITH l AS (SELECT person_id, max(at) AS last_at FROM ${T.touches} GROUP BY 1)
+    SELECT s.person_id, s.recipe, r.state, s.score, s.reasons, ${iso("l.last_at")} AS last_seen, ${iso("s.scored_at")} AS scored_at, CAST(CAST(s.scored_at AS timestamp(6)) AS varchar) AS at
+    FROM ${T.scores} s JOIN ${T.score_runs} r ON r.run_id = s.run_id LEFT JOIN l ON l.person_id = s.person_id
+    WHERE ${where.join(" AND ")} ORDER BY s.scored_at, s.person_id, s.recipe LIMIT ?`, [...values, PLUGIN_PAGE + 1], { missingOk: true });
+  const page = found.slice(0, PLUGIN_PAGE);
+  const last = page.at(-1);
+  return {
+    rows: page.map(({ at, reasons, ...row }) => ({ ...row, reasons: JSON.parse(reasons || "[]"), path: `/?person=${encodeURIComponent(row.person_id)}` })),
+    next: found.length > PLUGIN_PAGE ? Buffer.from([last.at, last.person_id, last.recipe].join("|")).toString("base64url") : null,
+  };
+}
+
 // The app's JSON API: path -> async (params) => body.
 const routes = {
   "/api/about": async () => {
@@ -686,6 +770,10 @@ const routes = {
   "/api/marks": contactMarks,
   "/api/people": async (p) => ({ rows: await peopleList(p), page_size: PEOPLE_PAGE }),
   "/api/people/counts": async () => (await query(`${PEOPLE_ALL} SELECT count(*) AS people, count_if(visits_now > 0) AS seen_now, count_if(visits_before > 0) AS seen_before, count_if(last_at IS NULL) AS never_seen FROM a`))[0],
+  "/api/traffic": trafficBySource,
+  "/api/score": scoreBoard,
+  "/api/plugin/scores": pluginScores,
+  "/api/source": sourcePeople,
   "/api/find": (p) => ((p.get("q") ?? "").trim() ? peopleList(p, 8) : []),
 };
 
